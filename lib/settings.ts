@@ -24,7 +24,8 @@ export interface PostFacts {
   /** Whether a LinkedIn job is attached, also to the post it reposts. */
   hasJob?: boolean;
   reactions?: number;
-  ageHours?: number;
+  /** As LinkedIn says it, which rounds down: "1d" is a post of 24 to 48 hours old. */
+  ageMinutes?: number;
 }
 
 // ---- Settings ----
@@ -37,7 +38,7 @@ export interface Settings {
   onlyHiring: boolean;
   recruiters: (typeof RECRUITER_CHOICES)[number];
   /** null means any age */
-  maxAgeHours: number | null;
+  maxAgeMinutes: number | null;
   /** A filter that is off keeps its words but hides nothing. */
   useWords: boolean;
   wordsHide: string;
@@ -53,7 +54,7 @@ export interface Settings {
 const allOn = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, true])) as Record<K, boolean>;
 
 export const DEFAULTS: Settings = {
-  hideAds: true, hideActivity: false, onlyHiring: false, recruiters: 'all', maxAgeHours: null,
+  hideAds: true, hideActivity: false, onlyHiring: false, recruiters: 'all', maxAgeMinutes: null,
   useWords: false, wordsHide: '', wordsOnly: '',
   minReactions: null,
   useHeadline: false, headlineHide: '', headlineOnly: '',
@@ -122,7 +123,8 @@ const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = 
   { tip: 'Try showing posts by everyone, not only recruiters.', hides: (p, s) => s.recruiters === 'only' && !byRecruiter(p) },
   { tip: 'Try turning off Show only hiring posts.', hides: (p, s) => s.onlyHiring && !isHiring(p) },
   { tip: 'Try turning off Hide network activity.', hides: (p, s) => s.hideActivity && p.isActivity },
-  { tip: 'Try allowing older posts.', hides: (p, s) => s.maxAgeHours !== null && p.ageHours !== undefined && p.ageHours > s.maxAgeHours },
+  // Ages are rounded down, so "1d" is not within the past 24 hours, but "23h" is.
+  { tip: 'Try allowing older posts, or set "Sort by" on your feed to Recent.', hides: (p, s) => s.maxAgeMinutes !== null && p.ageMinutes !== undefined && p.ageMinutes >= s.maxAgeMinutes },
   { tip: 'Try fewer words to hide in posts.', hides: (p, s) => s.useWords && hasAny(p.text, s.wordsHide) },
   { tip: 'Try more words to look for in posts.', hides: (p, s) => s.useWords && wordList(s.wordsOnly).length > 0 && !hasAny(p.text, s.wordsOnly) },
   { tip: 'Try allowing fewer reactions.', hides: (p, s) => s.minReactions !== null && p.reactions !== undefined && p.reactions < s.minReactions },
@@ -177,14 +179,15 @@ const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];
 export const sameSettings = (a: Settings, b: Settings) => JSON.stringify(KEYS.map((k) => a[k])) === JSON.stringify(KEYS.map((k) => b[k]));
 
 export function toSettings(stored: unknown): Settings {
-  const saved = (stored && typeof stored === 'object' ? stored : {}) as Partial<Settings> & { hideRecruiters?: boolean; onlyRecruiters?: boolean; useReactions?: boolean };
+  const saved = (stored && typeof stored === 'object' ? stored : {}) as Partial<Settings> & { hideRecruiters?: boolean; onlyRecruiters?: boolean; useReactions?: boolean; maxAgeHours?: number | null };
   const known = Object.fromEntries(KEYS.filter((k) => saved[k] !== undefined).map((k) => [k, saved[k]])) as Partial<Settings>;
   // Before version 0.3 there were two switches for recruiters, and one to turn off the number of reactions.
   const recruiters = RECRUITER_CHOICES.find((c) => c === saved.recruiters) ?? (saved.onlyRecruiters ? 'only' : saved.hideRecruiters ? 'hide' : 'all');
   const minReactions = saved.useReactions === false ? null : saved.minReactions ?? null;
+  const maxAgeMinutes = saved.maxAgeMinutes !== undefined ? saved.maxAgeMinutes : saved.maxAgeHours ? saved.maxAgeHours * 60 : null;
   // Only the types that still exist, and never none, or nothing would show.
   const types = Object.fromEntries(TYPE_KEYS.map((k) => [k, saved.types?.[k] ?? true])) as Settings['types'];
-  return { ...DEFAULTS, ...known, recruiters, minReactions, types: TYPE_KEYS.some((k) => types[k]) ? types : DEFAULTS.types };
+  return { ...DEFAULTS, ...known, recruiters, minReactions, maxAgeMinutes, types: TYPE_KEYS.some((k) => types[k]) ? types : DEFAULTS.types };
 }
 
 export const loadSettings = async () => toSettings((await browser.storage.local.get('settings')).settings);

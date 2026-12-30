@@ -146,7 +146,6 @@ function Mix<K extends string>(p: { title: string; keys: readonly K[]; names: Re
 }
 
 const RECRUITERS: [string, Settings['recruiters']][] = [['Everyone', 'all'], ['Hide recruiters', 'hide'], ['Only recruiters', 'only']];
-const AGES: [string, number | null][] = [['Any time', null], ['Past 24 hours', 24], ['Past 3 days', 72], ['Past week', 168]];
 const REACTIONS = [10, 50, 100, 500];
 /** Buttons of which one is on. */
 function Choice<T>(p: { title: string; note?: string; options: [string, T][]; value: T; onChange: (value: T) => void }) {
@@ -157,6 +156,57 @@ function Choice<T>(p: { title: string; note?: string; options: [string, T][]; va
         {p.options.map(([name, value]) => <button key={name} type="button" aria-pressed={p.value === value} onClick={() => p.onChange(value)}>{name}</button>)}
       </div>
       {p.note && <p>{p.note}</p>}
+    </section>
+  );
+}
+
+const HOUR = 60;
+const DAY = 24 * HOUR;
+const AGES: [string, number | null][] = [['Any time', null], ['30 minutes', 30], ['1 hour', HOUR], ['3 hours', 3 * HOUR], ['24 hours', DAY], ['3 days', 3 * DAY], ['1 week', 7 * DAY]];
+const UNITS: [string, number][] = [['minutes', 1], ['hours', HOUR], ['days', DAY]];
+interface Span { count: number; unit: number }
+/** 90 as 90 minutes, and 120 as 2 hours. */
+const toSpan = (minutes: number): Span => {
+  const unit = [DAY, HOUR].find((u) => minutes % u === 0) ?? 1;
+  return { count: minutes / unit, unit };
+};
+
+function OwnAge(p: { span: Span; onChange: (span: Span) => void }) {
+  const field = useDraft(String(p.span.count), (text) => {
+    const count = Number(text);
+    if (Number.isInteger(count) && count > 0 && count < 10_000) p.onChange({ ...p.span, count });
+  });
+  return (
+    <div class="own">
+      <span>Past</span>
+      <input type="text" inputMode="numeric" maxLength={4} aria-label="How many" onFocus={(e) => e.currentTarget.select()} {...field} />
+      <select aria-label="Minutes, hours or days" value={p.span.unit} onChange={(e) => p.onChange({ ...p.span, unit: Number(e.currentTarget.value) })}>
+        {UNITS.map(([name, unit]) => <option key={name} value={unit}>{name}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function Age(p: { value: number | null; onChange: (minutes: number | null) => void }) {
+  // What you chose yourself, so "60 minutes" does not turn into the button for 1 hour.
+  const [mine, setMine] = useState<Span | null>(null);
+  const known = AGES.some(([, minutes]) => minutes === p.value);
+  const own = p.value === null ? null : mine && mine.count * mine.unit === p.value ? mine : known ? null : toSpan(p.value);
+  const choose = (span: Span) => {
+    setMine(span);
+    p.onChange(span.count * span.unit);
+  };
+  return (
+    <section class="card" role="group" aria-label="Date posted">
+      <div class="title"><h2>Date posted</h2></div>
+      <div class="mix">
+        {AGES.map(([name, minutes]) => (
+          <button key={name} type="button" aria-pressed={!own && p.value === minutes} onClick={() => { setMine(null); p.onChange(minutes); }}>{name}</button>
+        ))}
+        <button type="button" aria-pressed={!!own} onClick={() => own || choose(toSpan(p.value ?? 2 * HOUR))}>Custom</button>
+      </div>
+      {own && <OwnAge span={own} onChange={choose} />}
+      {p.value !== null && p.value < DAY && <p>LinkedIn puts top posts first, and few are this new. On your feed, set <b>Sort by</b> to <b>Recent</b>. LinkedIn goes back to Top when you refresh.</p>}
     </section>
   );
 }
@@ -220,7 +270,7 @@ function App() {
         </div>
         <Choice title="Recruiters" options={RECRUITERS} value={s.recruiters} onChange={(recruiters) => update({ recruiters })}
           note={s.recruiters === 'only' ? 'Many job posts are by other people. To see those too, use Show only hiring posts instead.' : undefined} />
-        <Choice title="Date posted" options={AGES} value={s.maxAgeHours} onChange={(maxAgeHours) => update({ maxAgeHours })} />
+        <Age value={s.maxAgeMinutes} onChange={(maxAgeMinutes) => update({ maxAgeMinutes })} />
         <div class="card">
           <Switch icon="Words" label="Filter by words in the post" checked={s.useWords} onChange={(useWords) => update({ useWords })}>
             {s.useWords && (
