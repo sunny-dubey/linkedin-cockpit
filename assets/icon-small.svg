@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- icon.svg for 16 and 32 pixels: two thicker sliders. -->
+  <rect width="512" height="512" rx="72" fill="#0a66c2"/>
+  <path d="M100 176H412M100 336H412" stroke="#fff" stroke-width="52" stroke-linecap="round"/>
+  <g fill="#fff" stroke="#0a66c2" stroke-width="40"><circle cx="336" cy="176" r="84"/><circle cx="176" cy="336" r="84"/></g>
+</svg>

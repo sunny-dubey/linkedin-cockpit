@@ -1,0 +1,164 @@
+/**
+ * Everything that depends on how LinkedIn builds its page lives in this file.
+ * If LinkedIn changes and filtering stops working, this is the place to fix.
+ *
+ * Seen on linkedin.com in December 2026: the feed is a list whose rows are drawn by the server. Class names are
+ * random, so posts are found by `componentkey`, icon names and link addresses. A post's lines always come in this order:
+ *   why it is here ("Asha likes this") · name · "• 2nd" · headline · "5h •" or "Promoted" · the text
+ */
+import type { PostFacts, PostType, Who } from './settings';
+
+/** The For you tab and the Network tab. style.css names them too. */
+const FEED = ':is([data-testid="mainFeed"], [data-testid="NetworkFeedListCollection"])';
+export const CARD = `${FEED} [role="listitem"][componentkey^="update-card-focus"]`;
+const COMMENTS = '[data-testid*="commentList"]';
+const TEXT = '[data-testid="expandable-text-box"]';
+const COMMENT_ICON = 'svg[id^="comment-"]';
+const AUTHOR = /^\/(in|company|school|showcase)\//;
+// Said at the start of a line under the name. Ads also carry signs that do not depend on the language, checked below.
+const PROMOTED = /^(promoted|sponsored|anzeige|gesponsert|promocionado|patrocinado|promovido|sponsorisé|post sponsorisé|sponsorizzato|post sponsorizzato|gepromoot|प्रमोट)/i;
+const AD_SIGNS = 'img[src*="/ads-"], a[href*="li_fat_id="]';
+
+export const isFeedPath = (path: string) => /^\/feed\/?($|(?!update|hashtag)[\w-]+\/?$)/.test(path);
+export const findFeed = (doc: Document) => doc.querySelector<HTMLElement>(FEED);
+export const findCards = (doc: Document) => [...doc.querySelectorAll<HTMLElement>(CARD)];
+/** Stays the same for a post for as long as the page is open. */
+export const cardId = (card: Element) => card.getAttribute('componentkey') ?? '';
+/** In a narrow window LinkedIn does not load more by itself, but ends the feed with a "Load more" button. */
+export const findMore = (doc: Document) => doc.querySelector<HTMLElement>(`${FEED} > div:last-child > button:only-child`);
+/** LinkedIn scrolls this part of the page, not the page itself. */
+export const findScroller = (doc: Document) => doc.querySelector<HTMLElement>('main') ?? doc.documentElement;
+
+const path = (a: Element) => {
+  try {
+    return new URL(a.getAttribute('href') ?? '', 'https://www.linkedin.com');
+  } catch {
+    return null;
+  }
+};
+const clean = (text: string | null | undefined) => (text ?? '').replace(/[\u200b-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+const authorOf = (el: Element) => {
+  const link = el.closest('a[href]');
+  const at = link && path(link)?.pathname;
+  return at && AUTHOR.test(at) ? at.toLowerCase().replace(/\/$/, '') : undefined;
+};
+
+/** Your own profile, from the box for a new post, so your own posts are never hidden. */
+export const readMe = (doc: Document) => {
+  const link = doc.querySelector('#shareboxProfilePictureComponentRef a[href*="/in/"], [componentkey="feedIdentityModuleComponentRef"] a[href*="/in/"]');
+  return link ? authorOf(link) : undefined;
+};
+
+/** "1,247" or "1.247" or "1.2K" as a number. No digits means none, as LinkedIn leaves out a zero. */
+export function readCount(text: string): number {
+  const match = clean(text).match(/(\d[\d.,\s]*)\s*([KkMm])?/);
+  if (!match) return 0;
+  const digits = match[1]!.replace(/[\s.,]+$/, '').replace(/\s/g, '');
+  if (match[2]) return Math.round(Number(digits.replace(',', '.')) * (/k/i.test(match[2]) ? 1e3 : 1e6));
+  return Number(digits.replace(/[.,]/g, ''));
+}
+
+const HOURS: Record<string, number> = { s: 1 / 3600, m: 1 / 60, h: 1, d: 24, w: 168, mo: 730, y: 8760, yr: 8760 };
+/** "5h •" as hours. */
+export function readAge(line: string): number | undefined {
+  const match = line.match(/^(\d+)\s*(mo|yr|[smhdwy])(?=$|[\s•·])/i);
+  return match ? Number(match[1]) * HOURS[match[2]!.toLowerCase()]! : undefined;
+}
+
+function readWho(author: string, degree: string): Who | undefined {
+  if (!author.startsWith('/in/')) return 'page';
+  if (!/^[•·]/.test(degree)) return undefined;
+  const digit = degree.match(/[123]/)?.[0];
+  if (digit) return digit === '1' ? 'first' : digit === '2' ? 'second' : 'third';
+  return 'following';
+}
+
+const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+const isOutside = (a: Element) => {
+  const to = path(a);
+  return !!to && /^https?:$/.test(to.protocol) && (!/(^|\.)linkedin\.com$/.test(to.hostname) || to.pathname.startsWith('/safety/go'));
+};
+
+/** What is in a post, looking only below its author and above its comments. */
+function readTypes(card: Element, after: Element): PostType[] {
+  const all = (selector: string) => [...card.querySelectorAll(selector)].filter((el) => follows(after, el) && !el.closest(COMMENTS));
+  // A post about another post is a repost, whatever the other one has.
+  if (all('a[href*="/feed/update/"]').some((a) => a.querySelector(`p, ${TEXT}`))) return ['repost'];
+  const outsideText = all('a[href]').filter((a) => !a.closest(TEXT));
+  const goes = (part: string) => outsideText.some((a) => path(a)?.pathname.startsWith(part));
+  const pictures = all('img[src]').map((img) => ({ img, src: img.getAttribute('src')! }));
+  const types: PostType[] = [];
+  if (pictures.some(({ src }) => /document-(images|cover)/.test(src))) types.push('document');
+  if (all('video, svg[id^="play-fill"]').length || pictures.some(({ src }) => /videocover/.test(src))) types.push('video');
+  if (goes('/jobs/')) types.push('job');
+  if (goes('/events/')) types.push('event');
+  if (goes('/pulse/') || goes('/newsletters/') || pictures.some(({ src }) => /article-cover|series-logo/.test(src))) types.push('article');
+  if (all('input[type="radio"], [role="radio"]').length) types.push('poll');
+  if (all('a[href]').some(isOutside)) types.push('link');
+  const inCard = (img: Element) => {
+    const link = img.closest('a[href]');
+    return !!link && isOutside(link);
+  };
+  if (!types.some((t) => t !== 'link') && pictures.some(({ img, src }) => /\/(feedshare-(shrink|image)|image-(shrink|high))/.test(src) && !inCard(img))) types.push('image');
+  return types.length ? types : ['text'];
+}
+
+/** The number beside each icon under a post. undefined when the row of buttons is not there. */
+function readBar(card: Element): Pick<PostFacts, 'reactions' | 'comments'> | undefined {
+  const icon = [...card.querySelectorAll(COMMENT_ICON)].find((el) => !el.closest(COMMENTS) && el.closest('button'));
+  const button = icon?.closest('button');
+  if (!button) return undefined;
+  // The reaction button comes right before, sometimes in a box of its own.
+  let el: Element | null = button;
+  while (el && el !== card && !el.previousElementSibling) el = el.parentElement;
+  const before = el && el !== card ? el.previousElementSibling : null;
+  const reaction = before?.matches('button') ? before : before?.querySelector('button');
+  return { comments: readCount(button.textContent ?? ''), reactions: reaction ? readCount(reaction.textContent ?? '') : undefined };
+}
+
+/** The text of a post without its "… more" button. LinkedIn puts all of the text on the page, also the part you do not see yet. */
+function wordsOf(el: Element): string {
+  const copy = el.cloneNode(true) as Element;
+  for (const button of copy.querySelectorAll('button')) button.remove();
+  return copy.textContent ?? '';
+}
+
+export interface ReadPost extends PostFacts {
+  /** The address of the author's profile, such as /in/asha */
+  author?: string;
+  /** Whether everything has arrived. LinkedIn can draw a post in steps. */
+  complete: boolean;
+}
+
+export function readCard(card: Element): ReadPost {
+  const lines = [...card.querySelectorAll('p')].filter((p) => !p.closest(COMMENTS)).map((el) => ({ el, text: clean(el.textContent) }));
+  const bar = readBar(card);
+  const nameAt = lines.findIndex(({ el, text }) => text && authorOf(el));
+  const text = clean([...card.querySelectorAll(TEXT)].filter((el) => !el.closest(COMMENTS)).map(wordsOf).join(' '));
+  const nothing = { isAd: !!card.querySelector(AD_SIGNS), isActivity: false, text, types: [], complete: !!bar };
+  // Without buttons to react it is not a post, such as "Recommended for you".
+  if (!bar || nameAt < 0) return { ...nothing, isSuggestion: !bar && lines.length > 0 };
+
+  const author = authorOf(lines[nameAt]!.el)!;
+  const why = lines.slice(0, nameAt).map((l) => l.text).filter(Boolean).join(' ');
+  // From the name to the text of the post.
+  const head = lines.slice(nameAt + 1);
+  const end = head.findIndex(({ el }) => el.matches(TEXT) || !!el.querySelector(TEXT) || !!el.closest(TEXT));
+  const under = (end < 0 ? head.slice(0, 5) : head.slice(0, end)).filter((l) => l.text);
+  const ageAt = under.findIndex((l) => readAge(l.text) !== undefined);
+  const promoted = under.some((l) => PROMOTED.test(l.text));
+  const degree = under.find(({ el }) => authorOf(el) === author)?.text ?? '';
+  const who = readWho(author, degree);
+  const headline = who === 'page' ? undefined
+    : under.find((l, i) => l.text !== degree && !PROMOTED.test(l.text) && (ageAt < 0 || i < ageAt) && !authorOf(l.el))?.text;
+  const last = (ageAt >= 0 ? under[ageAt] : under.at(-1))?.el ?? lines[nameAt]!.el;
+  const reposted = /\brepost/i.test(why);
+  return {
+    ...nothing, ...bar, author, who, headline,
+    isSuggestion: false,
+    isAd: nothing.isAd || promoted,
+    isActivity: !!why && !reposted,
+    types: reposted ? ['repost'] : readTypes(card, last),
+    ageHours: ageAt >= 0 ? readAge(under[ageAt]!.text) : undefined,
+  };
+}

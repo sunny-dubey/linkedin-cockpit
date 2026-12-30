@@ -1,0 +1,14 @@
+[data-linkedin-cockpit-hidden='gone'] { display: none !important; }
+/* LinkedIn leaves space between rows, also around an empty one. Many hidden posts in a row would add up to a blank gap. */
+:is([data-testid='mainFeed'], [data-testid='NetworkFeedListCollection']) div:has(> div:only-child > [data-linkedin-cockpit-hidden='gone']:only-child) { display: none !important; }
+/* Keeps its height, so LinkedIn does not rush to load more posts. */
+[data-linkedin-cockpit-hidden='space'], [data-linkedin-cockpit-hidden='space'] * { visibility: hidden !important; }
+/* At the end of the feed, the browser would stay pinned to the end as posts are added, and LinkedIn would never stop. */
+[data-linkedin-cockpit-paused] :is([data-testid='mainFeed'], [data-testid='NetworkFeedListCollection']) { overflow-anchor: none; }
+/* Until your settings are loaded, so a hidden post cannot flash by. */
+[data-linkedin-cockpit-wait] :is([data-testid='mainFeed'], [data-testid='NetworkFeedListCollection']) [role='listitem'][componentkey^='update-card-focus'] { visibility: hidden !important; }
+/* In the Android app everything is in one column: your profile would push the feed off the screen, and news and games would end it. */
+[data-linkedin-cockpit-phone] main:has(:is([data-testid='mainFeed'], [data-testid='NetworkFeedListCollection'])) aside { display: none !important; }
+/* Android's WebView 133 leaves part of a rounded card unpainted when its border is see-through. These are LinkedIn's border colours, made solid. */
+[data-linkedin-cockpit-phone] :is([data-testid='mainFeed'], [data-testid='NetworkFeedListCollection']) [role='listitem'] { border-color: #e8e8e8 !important; }
+[data-linkedin-cockpit-phone] body[data-color-scheme='dark'] :is([data-testid='mainFeed'], [data-testid='NetworkFeedListCollection']) [role='listitem'] { border-color: #323538 !important; }

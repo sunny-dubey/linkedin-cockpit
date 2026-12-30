@@ -1,0 +1,12 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="background">#000000</color>
+    <color name="card">#1B1F23</color>
+    <color name="words">#E8E9E9</color>
+    <color name="accent">#71B7FB</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/card</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/card</item>
+    </style>
+</resources>

@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- launcher_front.xml in one color, for themed icons. The lines stop short of the knobs. -->
+    <group android:translateX="10.48" android:translateY="10.48" android:scaleX="0.17" android:scaleY="0.17">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="28" android:strokeLineCap="round" android:pathData="M116,152H234" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="28" android:strokeLineCap="round" android:pathData="M382,152H396" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="28" android:strokeLineCap="round" android:pathData="M116,256H130" />
+        <path android:fillColor="#FFFFFF" android:pathData="M270,152a38,38 0 1 1 76,0a38,38 0 1 1 -76,0Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="28" android:strokeLineCap="round" android:pathData="M278,256H396" />
+        <path android:fillColor="#FFFFFF" android:pathData="M166,256a38,38 0 1 1 76,0a38,38 0 1 1 -76,0Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="28" android:strokeLineCap="round" android:pathData="M116,360H218" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="28" android:strokeLineCap="round" android:pathData="M366,360H396" />
+        <path android:fillColor="#FFFFFF" android:pathData="M254,360a38,38 0 1 1 76,0a38,38 0 1 1 -76,0Z" />
+    </group>
+</vector>

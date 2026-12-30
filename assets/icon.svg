@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The filters of your feed as a set of sliders, flat white on LinkedIn blue. -->
+  <rect width="512" height="512" rx="72" fill="#0a66c2"/>
+  <path d="M116 152H396M116 256H396M116 360H396" stroke="#fff" stroke-width="28" stroke-linecap="round"/>
+  <g fill="#fff" stroke="#0a66c2" stroke-width="24"><circle cx="308" cy="152" r="48"/><circle cx="204" cy="256" r="48"/><circle cx="292" cy="360" r="48"/></g>
+</svg>

@@ -1,0 +1,43 @@
+{
+  "name": "linkedin-cockpit",
+  "version": "0.2.0",
+  "description": "A control panel for your LinkedIn feed. Hide ads, recruiters and post types you do not want.",
+  "license": "MIT",
+  "author": "Sunny Dubey",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "wxt prepare",
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint --error-on-warnings",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "test:e2e": "wxt build && playwright test",
+    "android:web": "node android/web/build.mjs",
+    "android:apk": "npm run android:web && gradle -p android assembleDebug",
+    "android:release": "npm run android:web && gradle -p android assembleRelease",
+    "android:check": "node android/check.mjs",
+    "android:phone": "node android/dev.mjs --phone-only",
+    "android:run": "node android/dev.mjs",
+    "android:dev": "node android/dev.mjs --watch"
+  },
+  "dependencies": {
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12",
+    "wxt": "^0.21.5"
+  }
+}

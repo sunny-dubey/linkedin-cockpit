@@ -1,0 +1,228 @@
+import './style.css';
+import { browser } from 'wxt/browser';
+import { defineContentScript } from 'wxt/utils/define-content-script';
+import { cardId, findCards, findFeed, findMore, findScroller, isFeedPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
+import { createPacer, roomFor } from '../../lib/pacer';
+import {
+  COUNT_REQUEST, DEFAULTS, hasAgreed, loadSettings, onAgreed, onSettings, OPEN_REQUEST, sameSettings, shouldShow, suggestChange, type LiveCount,
+} from '../../lib/settings';
+import { createNotice, type Notice } from './notice';
+
+const HIDDEN = 'data-linkedin-cockpit-hidden';
+const WAIT = 'data-linkedin-cockpit-wait';
+const PAUSED = 'data-linkedin-cockpit-paused';
+const PHONE = 'data-linkedin-cockpit-phone';
+const MAX_HIDDEN_ALONE = 60;
+// Gathers quick changes, so the feed changes once and not letter by letter.
+const APPLY_DELAY_MS = 150;
+// This many hidden posts in a row count as searching, until no new post has come for a while.
+const SEARCH_AFTER = 5;
+const SEARCH_QUIET_MS = 4_000;
+// After this many posts with none that fit, say which filter is in the way, so the feed is never just empty.
+const EMPTY_AFTER = 25;
+const HEALTH_CHECK_MS = 5_000;
+const PANEL_POSTS = 60;
+// LinkedIn's "Load more" button: how long to wait for an answer, and how often to try without one.
+const MORE_WAIT_MS = 2_000;
+const MORE_TRIES = 3;
+// Enough posts to tell that a detail is missing for good, and not just now and then.
+const ENOUGH = 10;
+const WARN_NO_POSTS = "Can't find posts on this page, so nothing is being filtered. LinkedIn may have changed its layout.";
+const missing = (what: string) => `Can't read ${what} from LinkedIn right now, so that filter does nothing. LinkedIn may have changed something.`;
+
+export default defineContentScript({
+  matches: ['https://www.linkedin.com/*'],
+  runAt: 'document_start',
+  async main(ctx) {
+    // Before the page has any posts. Finding out whether you agreed takes a few milliseconds.
+    document.documentElement?.setAttribute(WAIT, '');
+    if (!(await hasAgreed())) {
+      document.documentElement.removeAttribute(WAIT);
+      await new Promise<void>((agreed) => onAgreed(agreed));
+    }
+    if (ctx.isInvalid) return;
+
+    let settings = DEFAULTS;
+    let ready = false;
+    let me: string | undefined;
+    let warning: string | undefined; // shown in the panel
+    // What each post said when it was first complete. Kept, so a post does not vanish while you read because its likes change.
+    const read = new Map<string, ReadPost>();
+    // Whether each post met since the settings last changed shows, in the order they came.
+    const met = new Map<string, boolean>();
+    let tab: string | undefined; // For you or Network. Each has its own posts
+    let shown = 0;
+    let missed = 0; // hidden posts since the last one that fit
+    let lastNew = 0;
+    // Only where this presses "Load more". Elsewhere loading is up to LinkedIn.
+    const room = roomFor((performance as { memory?: { jsHeapSizeLimit: number } }).memory?.jsHeapSizeLimit);
+    let full = false;
+    let moreAt = 0;
+    let moreTries = 0;
+    let tip: { size: number; text: string } | undefined;
+    const pacer = createPacer(MAX_HIDDEN_ALONE);
+
+    const onFeed = () => isFeedPath(location.pathname);
+    const currentTip = () => {
+      if (tip?.size !== met.size) tip = { size: met.size, text: suggestChange([...met.keys()].flatMap((id) => read.get(id) ?? []), settings) };
+      return tip.text;
+    };
+    const currentNotice = (): Notice | null => {
+      if (!ready || !onFeed()) return null;
+      if (full) return { kind: 'full', found: shown, checked: met.size };
+      if (pacer.paused()) return { kind: 'paused', found: shown, checked: met.size, tip: currentTip() };
+      if (!shown && met.size >= EMPTY_AFTER) return { kind: 'empty', checked: met.size, tip: currentTip() };
+      return missed >= SEARCH_AFTER && Date.now() - lastNew < SEARCH_QUIET_MS ? { kind: 'searching' } : null;
+    };
+
+    /** Counts from nothing, and searches again if the search was paused. */
+    const startOver = () => {
+      met.clear();
+      shown = missed = moreTries = 0;
+      tip = undefined;
+      pacer.reset();
+    };
+
+    const scan = () => {
+      const page = document.documentElement;
+      // In the Android app this can run before the page has its first element. The observer calls it again.
+      if (!page) return;
+      if (import.meta.env.PHONE && !page.hasAttribute(PHONE)) page.setAttribute(PHONE, '');
+      if (page.hasAttribute(WAIT) === ready) page.toggleAttribute(WAIT, !ready);
+      if (!ready || !onFeed()) return;
+      me = readMe(document) ?? me;
+      const now = findFeed(document)?.dataset.testid;
+      if (now && now !== tab) {
+        if (tab) startOver();
+        tab = now;
+      }
+      const cards = findCards(document);
+      for (const card of cards) {
+        const id = cardId(card);
+        let post = read.get(id);
+        if (!post) {
+          post = readCard(card);
+          if (post.complete) read.set(id, post);
+        }
+        const fits = (!!me && post.author === me) || shouldShow(post, settings);
+        const how = fits ? null : pacer.place(id);
+        if (card.getAttribute(HIDDEN) !== how) {
+          if (how) card.setAttribute(HIDDEN, how);
+          else card.removeAttribute(HIDDEN);
+        }
+        const before = met.get(id);
+        if (before === undefined) {
+          missed = fits ? 0 : missed + 1;
+          lastNew = Date.now();
+          moreAt = moreTries = 0;
+        }
+        if (before !== fits) {
+          shown += Number(fits) - Number(before ?? false);
+          met.set(id, fits);
+        }
+      }
+      if (page.hasAttribute(PAUSED) !== pacer.paused()) page.toggleAttribute(PAUSED, pacer.paused());
+      // Space between two posts you can see is only a hole to scroll past.
+      if (pacer.paused()) {
+        // With a "Load more" button nothing loads by itself, so no space is needed at all.
+        const last = findMore(document) ? cards.length : cards.findLastIndex((card) => !card.hasAttribute(HIDDEN));
+        for (const card of cards.slice(0, Math.max(last, 0))) {
+          if (card.getAttribute(HIDDEN) !== 'space') continue;
+          pacer.close(cardId(card));
+          card.setAttribute(HIDDEN, 'gone');
+        }
+      }
+      notice.show(currentNotice());
+    };
+
+    /** Presses LinkedIn's "Load more" when you are near it, as its wide layout does by itself. Stops when the search is paused. */
+    const loadMore = () => {
+      const near = (el: Element | null) => !!el && el.getBoundingClientRect().top <= innerHeight * 2;
+      full = ready && onFeed() && findCards(document).length >= room && near(findMore(document));
+      if (full || !ready || document.hidden || !onFeed() || pacer.paused() || moreTries >= MORE_TRIES || Date.now() - moreAt < MORE_WAIT_MS) return;
+      const button = findMore(document);
+      if (!button || !near(button)) return;
+      moreAt = Date.now();
+      moreTries++;
+      button.click();
+    };
+
+    /** Decides again about every post, while the post you are reading stays where it is. */
+    const again = () => {
+      const scroller = findScroller(document);
+      const top = scroller.getBoundingClientRect().top;
+      const visible = (card: Element) => card.getAttribute(HIDDEN) === null;
+      const before = findCards(document).filter(visible).map((card) => ({ card, box: card.getBoundingClientRect() }))
+        .filter(({ box }) => box.height > 0 && box.bottom > top + 1 && box.top < innerHeight);
+      const reading = scroller.scrollTop > 0;
+      startOver();
+      scan();
+      if (!reading) return;
+      const kept = before.find(({ card }) => card.isConnected && visible(card));
+      if (kept) scroller.scrollTop += kept.card.getBoundingClientRect().top - kept.box.top;
+      // Nothing is left of what you were reading. The first posts that fit are at the top.
+      else if (before.length) scroller.scrollTop = 0;
+    };
+    // The Android app has its own button for the filters, right below the message.
+    const notice = createNotice(again, import.meta.env.PHONE ? undefined : () => void browser.runtime.sendMessage(OPEN_REQUEST));
+
+    const observer = new MutationObserver(scan);
+    observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['componentkey'] });
+    scan();
+    for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const)
+      ctx.addEventListener(document, type, () => pacer.active(), { passive: true, capture: true });
+    // The message comes and goes with time, and LinkedIn can change the address without changing the page.
+    ctx.setInterval(() => { if (!document.hidden) notice.show(currentNotice()); }, 1_000);
+    ctx.setInterval(loadMore, 300);
+    // Scrolling on is asking again.
+    for (const type of ['wheel', 'touchmove'] as const) ctx.addEventListener(document, type, () => { moreTries = 0; }, { passive: true, capture: true });
+
+    // Say so when filtering stops working, instead of just showing everything.
+    let badChecks = 0;
+    ctx.setInterval(() => {
+      if (!ready || document.hidden) return;
+      const posts = [...read.values()].filter((p) => !p.isAd && !p.isSuggestion).slice(-30);
+      const people = posts.filter((p) => p.who !== 'page');
+      const lacks = (some: ReadPost[], key: keyof ReadPost) => some.length >= ENOUGH && some.filter((p) => p[key] === undefined).length > some.length * 0.8;
+      const problem = !onFeed() ? undefined
+        : !findCards(document).length ? WARN_NO_POSTS
+        : (settings.hideRecruiters || settings.useHeadline) && lacks(people, 'headline') ? missing('headlines')
+        : settings.useReactions && lacks(posts, 'reactions') ? missing('reactions')
+        : settings.maxAgeHours !== null && lacks(posts, 'ageHours') ? missing('how old posts are')
+        : undefined;
+      badChecks = problem ? badChecks + 1 : 0;
+      // Two checks in a row, so a slow page load does not raise a warning.
+      if (!problem || badChecks >= 2) warning = problem;
+    }, HEALTH_CHECK_MS);
+
+    browser.runtime.onMessage.addListener((message: unknown, _sender: unknown, respond: (count: LiveCount) => void) => {
+      if (message !== COUNT_REQUEST) return;
+      respond({ feed: onFeed() && (!!findFeed(document) || !!warning), warning, shown, total: met.size, posts: [...met.values()].slice(-PANEL_POSTS) });
+    });
+
+    let timer: number | undefined;
+    const stop = onSettings((changed) => {
+      clearTimeout(timer);
+      timer = ctx.setTimeout(() => {
+        if (sameSettings(changed, settings)) return;
+        settings = changed;
+        if (ready) again();
+      }, ready ? APPLY_DELAY_MS : 0);
+    });
+    // Updating the extension cuts it off from open pages. Leave LinkedIn as it was found.
+    ctx.onInvalidated(() => {
+      observer.disconnect();
+      notice.remove();
+      for (const name of [WAIT, PAUSED]) document.documentElement.removeAttribute(name);
+      for (const el of document.querySelectorAll(`[${HIDDEN}]`)) el.removeAttribute(HIDDEN);
+      try { stop(); } catch { /* the extension is already gone */ }
+    });
+
+    try {
+      settings = await loadSettings();
+    } finally {
+      ready = true;
+      scan();
+    }
+  },
+});

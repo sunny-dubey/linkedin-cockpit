@@ -1,0 +1,245 @@
+import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { resolve } from 'node:path';
+import { ARTICLE, BIG_PICTURE, DOCUMENT, EVENT, feedPage, JOB, LINK, PICTURE, REPOST, VIDEO, type FakePost } from '../fixtures';
+
+const POSTS: FakePost[] = [
+  { id: 'eng', name: 'Mira', text: 'Queues explained', reactions: '1,247', comments: '13', comment: 'Recruiter here' },
+  { id: 'rec', name: 'Tom', text: 'Roles open', headline: 'Technical Recruiter @ Acme', reactions: '4' },
+  { id: 'ad', name: 'Brand', text: 'Buy now', page: true, promoted: 'Promoted', body: LINK },
+  { id: 'adp', name: 'Ann', text: 'Try us', promoted: 'Promoted by Brand®' },
+  { id: 'sug', name: 'Someone', text: '', headline: 'CEO', suggestion: true },
+  { id: 'act', name: 'Lee', text: 'Hot take', why: 'likes this', degree: '3rd+' },
+  { id: 'rep', name: 'Joe', text: 'Worth reading', body: REPOST, degree: '1st' },
+  { id: 'pic', name: 'Pia', text: 'Look', body: PICTURE, degree: 'Following' },
+  { id: 'big', name: 'Bea', text: 'Look closer', body: BIG_PICTURE },
+  { id: 'vid', name: 'Vik', text: 'Watch', body: VIDEO, age: '1w' },
+  { id: 'doc', name: 'Dee', text: 'Slides', body: DOCUMENT },
+  { id: 'lnk', name: 'Lin', text: 'Read this', body: LINK },
+  { id: 'inl', name: 'Ira', text: 'See <a href="https://lnkd.in/x">lnkd.in/x</a>' },
+  { id: 'art', name: 'Art', text: 'New issue', body: ARTICLE },
+  { id: 'job', name: 'Jo', text: 'We hire', body: JOB },
+  { id: 'evt', name: 'Eve', text: 'Join', body: EVENT },
+  { id: 'pag', name: 'Page', text: 'News', page: true },
+  { id: 'me', name: 'Me', text: 'My own', headline: 'Recruiter' },
+];
+const NOT_POSTS = ['ad', 'adp', 'sug'];
+const ALL = POSTS.map((p) => p.id).filter((id) => !NOT_POSTS.includes(id));
+
+let context: BrowserContext;
+let page: Page;
+let html = '';
+const extension = resolve('.output/chrome-mv3');
+const worker = async () => context.serviceWorkers()[0] ?? context.waitForEvent('serviceworker');
+const set = async (settings: object) => (await worker()).evaluate((s) => (globalThis as any).chrome.storage.local.set({ settings: s }), settings);
+const visible = () => page.locator('.card:visible').evaluateAll((all) => all.filter((c) => getComputedStyle(c).visibility === 'visible').map((c) => c.id.slice(1)));
+const without = (...ids: string[]) => ALL.filter((id) => !ids.includes(id));
+
+test.beforeEach(async () => {
+  context = await chromium.launchPersistentContext('', { channel: 'chromium', args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+  await context.route('**/*', (route) => (route.request().url().startsWith('https://www.linkedin.com/') ? route.fulfill({ contentType: 'text/html', body: html }) : route.request().url().startsWith('http') ? route.abort() : route.continue()));
+  html = feedPage(POSTS);
+  page = await context.newPage();
+});
+test.afterEach(() => context.close());
+const start = async (settings: object = {}) => {
+  await (await worker()).evaluate((s) => (globalThis as any).chrome.storage.local.set({ agreed: true, settings: s }), settings);
+  await page.goto('https://www.linkedin.com/feed/');
+};
+
+test('does nothing until you agree, and then starts without a reload', async () => {
+  await worker();
+  await page.goto('https://www.linkedin.com/feed/');
+  await page.waitForTimeout(400);
+  expect(await visible()).toHaveLength(POSTS.length);
+  await (await worker()).evaluate(() => (globalThis as any).chrome.storage.local.set({ agreed: true }));
+  await expect.poll(visible).toEqual(ALL);
+});
+
+test('hides ads and suggestions from the start, and never draws them', async () => {
+  await start();
+  await expect.poll(visible).toEqual(ALL);
+  const seen = await page.evaluate(() => [...(window as any).seen]);
+  for (const id of NOT_POSTS) expect(seen).not.toContain(`p${id}`);
+});
+
+test('filters by headline, activity, person and age', async () => {
+  await start({ hideRecruiters: true });
+  await expect.poll(visible).toEqual(without('rec')); // your own post stays, and a comment does not count
+  await set({ hideActivity: true });
+  await expect.poll(visible).toEqual(without('act'));
+  await set({ who: { third: false, page: false } });
+  await expect.poll(visible).toEqual(without('act', 'pag'));
+  await set({ who: { first: false, following: false } });
+  await expect.poll(visible).toEqual(without('rep', 'pic'));
+  await set({ maxAgeHours: 24 });
+  await expect.poll(visible).toEqual(without('vid'));
+  await set({ useReactions: true, minReactions: 1000 });
+  await expect.poll(visible).toEqual(['eng', 'me']);
+  await set({ useWords: true, wordsOnly: 'queue' });
+  await expect.poll(visible).toEqual(['eng', 'me']);
+  await set({ useWords: true, wordsHide: 'more' }); // the "… more" button is not part of a post
+  await expect.poll(visible).toEqual(ALL);
+});
+
+test('tells the post types apart', async () => {
+  const none = { text: false, image: false, video: false, document: false, link: false, article: false, job: false, event: false, poll: false, repost: false };
+  await start();
+  for (const [type, ids] of Object.entries({ image: ['pic', 'big'], video: ['vid'], document: ['doc'], link: ['lnk', 'inl'], article: ['art'], job: ['job'], event: ['evt'], repost: ['rep'], text: ['eng', 'rec', 'act', 'pag'] })) {
+    await set({ types: { ...none, [type]: true } });
+    await expect.poll(visible, type).toEqual([...ids, 'me']);
+  }
+});
+
+test('stops loading when nothing fits, says why, and goes on when asked', async () => {
+  const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: '3' }));
+  html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)));
+  await start({ useReactions: true, minReactions: 50 });
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(box).toHaveAttribute('data-kind', 'paused', { timeout: 15_000 });
+  await expect(box).toContainText('Try a wider range of reactions.');
+  // In the feed's column, clear of LinkedIn's tabs at the top.
+  const at = (await box.boundingBox())!;
+  expect(at.y).toBeGreaterThan(page.viewportSize()!.height / 2);
+  const loads = () => page.evaluate(() => (window as any).loads);
+  await page.waitForTimeout(500);
+  const before = await loads();
+  expect(before).toBeLessThan(20);
+  await page.waitForTimeout(1_000);
+  expect(await loads()).toBe(before);
+  await box.getByRole('button', { name: 'Look for more' }).click();
+  await expect.poll(loads).toBeGreaterThan(before);
+});
+
+test('leaves no holes between posts that fit, also once it stops loading', async () => {
+  const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: b % 5 === 4 && i === 2 ? '90' : '3' }));
+  html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)));
+  await start({ useReactions: true, minReactions: 50 });
+  // Scrolling on brings more posts, a few of which fit, also after the search has paused.
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  let after = 0;
+  for (let i = 0; i < 60 && after < 10; i++) {
+    await page.evaluate(() => { const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
+    await page.waitForTimeout(120);
+    if ((await box.getAttribute('data-kind')) === 'paused') after++;
+  }
+  expect(after).toBe(10);
+  await page.waitForTimeout(400);
+  const loads = await page.evaluate(() => (window as any).loads);
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => (window as any).loads)).toBe(loads);
+  const gaps = await page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.card')].filter((c) => c.checkVisibility({ visibilityProperty: true })).map((c) => c.getBoundingClientRect());
+    return boxes.slice(1).map((b, i) => b.top - boxes[i]!.bottom);
+  });
+  expect(gaps.length).toBeGreaterThan(2);
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(8);
+});
+
+test('presses Load more in a narrow window, and stops when nothing fits', async () => {
+  const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: '3' }));
+  html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)), true);
+  const loads = () => page.evaluate(() => (window as any).loads);
+  await start();
+  await page.waitForTimeout(1_000);
+  expect(await loads()).toBe(0); // the end is far below
+  await page.evaluate(() => { const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
+  await expect.poll(loads).toBe(1);
+  await set({ useReactions: true, minReactions: 50 });
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(box).toHaveAttribute('data-kind', 'paused', { timeout: 15_000 });
+  const before = await loads();
+  await page.waitForTimeout(1_000);
+  expect(await loads()).toBe(before);
+  expect(before).toBeLessThan(20);
+  expect(await page.locator('[data-linkedin-cockpit-hidden=space]').count()).toBe(0);
+});
+
+test('filters the Network tab too', async () => {
+  html = feedPage([{ id: 'a', name: 'A', text: 'x' }, { id: 'ad', name: 'Brand', text: 'Buy', page: true, promoted: 'Promoted' }]).replace(/data-testid="mainFeed"/, 'data-testid="NetworkFeedListCollection"');
+  await start();
+  await expect(page.locator('[data-linkedin-cockpit-hidden]')).toHaveCount(1);
+});
+
+test('starts over when you switch between For you and Network', async () => {
+  html = feedPage(Array.from({ length: 80 }, (_, i) => ({ id: `p${i}`, name: 'N', text: 'x', reactions: '3' })));
+  await start();
+  await set({ useReactions: true, minReactions: 50 });
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(box).toHaveAttribute('data-kind', 'paused');
+  // LinkedIn swaps the list without loading a new page.
+  await page.evaluate(() => {
+    const old = document.querySelector('[data-testid=mainFeed]')!;
+    const cards = [...old.querySelectorAll('[componentkey^=update-card-focus]')].slice(0, 3).map((c, i) => {
+      const copy = c.cloneNode(true) as HTMLElement;
+      copy.setAttribute('componentkey', `update-card-focusnet${i}`);
+      copy.removeAttribute('data-linkedin-cockpit-hidden');
+      return copy;
+    });
+    const list = document.createElement('div');
+    list.dataset.testid = 'NetworkFeedListCollection';
+    list.append(...cards);
+    old.replaceWith(list);
+  });
+  await expect(page.locator('[data-linkedin-cockpit-hidden=gone]')).toHaveCount(3);
+  await expect(box).toBeHidden();
+  await expect(page.locator('html[data-linkedin-cockpit-paused]')).toHaveCount(0);
+});
+
+test('many hidden posts in a row leave no gap', async () => {
+  html = feedPage([...Array.from({ length: 30 }, (_, i): FakePost => ({ id: `r${i}`, name: 'R', text: 'x', headline: 'Recruiter' })), { id: 'last', name: 'Eng', text: 'x' }]);
+  const top = () => page.locator('#plast').evaluate((el) => el.getBoundingClientRect().top - document.querySelector('[data-lazy-mount-id="s"]')!.getBoundingClientRect().bottom);
+  await start({ hideRecruiters: true });
+  await expect.poll(visible).toEqual(['last']);
+  expect(await top()).toBeLessThanOrEqual(8);
+  await set({});
+  await expect.poll(visible).toHaveLength(31);
+});
+
+test('says why the feed is empty, and opens the panel from there', async () => {
+  html = feedPage(Array.from({ length: 30 }, (_, i): FakePost => ({ id: `t${i}`, name: 'N', text: 'x' })));
+  await start({ types: { text: false } });
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(box).toContainText('None of 30 posts fit your filters');
+  await expect(box).toContainText('Try turning on more post types.');
+  await (await worker()).evaluate(() => { const c = (globalThis as any).chrome; const open = c.sidePanel.open.bind(c.sidePanel); (globalThis as any).opened = 'no'; c.sidePanel.open = (o: object) => open(o).then(() => { (globalThis as any).opened = 'yes'; }, (e: Error) => { (globalThis as any).opened = e.message; }); });
+  await box.getByRole('button', { name: 'Edit filters' }).click();
+  await expect.poll(async () => (await worker()).evaluate(() => (globalThis as any).opened)).toBe('yes');
+});
+
+test('leaves other pages alone', async () => {
+  await start();
+  await page.goto('https://www.linkedin.com/feed/update/urn:li:activity:1/');
+  await page.waitForTimeout(400);
+  expect(await visible()).toHaveLength(POSTS.length);
+});
+
+test('the panel changes the feed', async () => {
+  await start();
+  const id = new URL((await worker()).url()).host;
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 900 });
+  const errors: string[] = [];
+  panel.on('pageerror', (e) => errors.push(e.message));
+  await panel.goto(`chrome-extension://${id}/sidepanel.html`);
+  await panel.getByRole('switch', { name: 'Hide recruiters' }).check();
+  await panel.getByRole('button', { name: 'Videos' }).click();
+  await panel.getByRole('switch', { name: 'Filter by headline' }).check();
+  await panel.getByLabel('Hide if it has').fill('ceo, poet');
+  await panel.getByLabel('Hide if it has').press('Enter');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await panel.emulateMedia({ colorScheme });
+    await panel.screenshot({ path: `test-results/panel-${colorScheme}.png`, fullPage: true });
+  }
+  await page.bringToFront();
+  await expect.poll(visible).toEqual(without('rec', 'vid'));
+  await panel.reload();
+  await expect(panel.getByLabel('Hide if it has')).toHaveValue('ceo, poet');
+  await panel.getByRole('button', { name: 'Select all' }).click();
+  await expect(panel.getByRole('button', { name: 'Videos' })).toHaveAttribute('aria-pressed', 'true');
+  await panel.getByRole('button', { name: 'Reset' }).click();
+  await expect(panel.getByRole('switch', { name: 'Hide recruiters' })).not.toBeChecked();
+  await expect(panel.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+  await panel.getByRole('switch', { name: 'Filter by headline' }).check();
+  await expect(panel.getByLabel('Hide if it has')).toHaveValue('ceo, poet'); // your words survive a reset
+  expect(errors).toEqual([]);
+});

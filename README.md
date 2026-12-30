@@ -1,0 +1,51 @@
+# LinkedIn Cockpit
+
+Your LinkedIn feed, your rules. A Chrome extension and an Android app that hide the posts you don't want. It is the LinkedIn sibling of Social Cockpit. There is no server and no tracking.
+
+## Filters
+
+| Filter | What it does |
+|---|---|
+| Hide ads | Promoted posts. On from the start. |
+| Hide people to follow | "Recommended for you" boxes. On from the start. |
+| Hide recruiters | Authors whose headline says recruiter, talent acquisition, staffing, HR and similar |
+| Hide network activity | Posts you only see because someone liked, commented on or follows something |
+| Headline | Words to hide, or words that must be there |
+| Words in the post | The same, for the text of the post |
+| Post types | Text only, images, videos, documents, links, articles, jobs, events, polls, reposts |
+| Posts from | Connections, following, 2nd degree, 3rd degree and beyond, company pages |
+| Reactions, comments | A minimum, a maximum or both |
+| Date posted | Past 24 hours, 3 days or week |
+
+Your own posts always show. So does a post whose details can't be read.
+
+## Install
+
+**Chrome:** unzip the `-chrome.zip` file, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder. Open LinkedIn, click the icon, then **Turn on filtering**.
+
+**Android 8 or later:** open the `.apk` on the phone and allow the install. Sign in with your LinkedIn email and password, as the Google and passkey buttons don't work inside an app like this. The round button opens the filters.
+
+## Know the limits
+
+- LinkedIn's User Agreement forbids software that changes how its site looks or works. Use this at your own risk: LinkedIn could restrict an account.
+- LinkedIn can change its page at any time and break this. `lib/linkedin-adapter.ts` is the place to fix it.
+- It never likes, follows, posts or sends requests of its own. Hiding posts does make LinkedIn load more, so it pauses after 60 hidden posts until you press **Look for more**.
+- Ads are recognised in several languages. "Reposted this" is only recognised in English.
+- In the Android app and in narrow windows, LinkedIn ends the feed with a "Load more" button. This presses it for you as you get near, and asks for a refresh before the phone runs out of memory (about 55 posts with 2 GB, a few hundred with 8 GB). The app also hides the news and games boxes, which would sit below the feed.
+
+## How it works
+
+LinkedIn sends its feed as 2 to 3 MB batches of screen layout, about five posts at a time, whenever the end of the list comes near. So instead of reading the network, a content script reads each post as it lands on the page and hides it before it is drawn. The Android app shows LinkedIn's full site in a WebView and runs the same script.
+
+## Develop
+
+```bash
+npm install
+npm run dev               # Chrome, reloading as you save
+npm run check             # types, lint, unit tests
+npm run test:e2e          # the extension, on a made-up feed
+npm run android:release   # the APK, in android/app/build/outputs/apk/release/
+npm run android:check     # the debug app on a connected phone or emulator, on a made-up feed
+```
+
+The APK is signed with the key in `~/.android/linkedin-cockpit/` if there is one, and otherwise with this computer's debug key.
