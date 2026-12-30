@@ -108,6 +108,9 @@ function readTypes(card: Element, after: Element): PostType[] {
   return types.length ? types : ['text'];
 }
 
+const hasJob = (card: Element, after: Element) =>
+  [...card.querySelectorAll('a[href*="/jobs/"]')].some((a) => follows(after, a) && !a.closest(COMMENTS) && path(a)?.pathname.startsWith('/jobs/'));
+
 /** The number beside each icon under a post. undefined when the row of buttons is not there. */
 function readBar(card: Element): Pick<PostFacts, 'reactions' | 'comments'> | undefined {
   const buttonWith = (icon: string) => [...card.querySelectorAll(icon)].find((el) => !el.closest(COMMENTS) && el.closest('button'))?.closest('button');
@@ -126,6 +129,8 @@ function readBar(card: Element): Pick<PostFacts, 'reactions' | 'comments'> | und
 function wordsOf(el: Element): string {
   const copy = el.cloneNode(true) as Element;
   for (const button of copy.querySelectorAll('button')) button.remove();
+  // Or the last word of a line and the first of the next would be read as one.
+  for (const br of copy.querySelectorAll('br')) br.replaceWith(' ');
   return copy.textContent ?? '';
 }
 
@@ -166,6 +171,7 @@ export function readCard(card: Element): ReadPost {
     isAd: nothing.isAd || promoted,
     isActivity: !!why && !reposted,
     types: reposted ? ['repost'] : readTypes(card, last),
+    hasJob: hasJob(card, last),
     ageHours: ageAt >= 0 ? readAge(under[ageAt]!.text) : undefined,
   };
 }

@@ -10,6 +10,7 @@ Your LinkedIn feed, your rules. A Chrome extension and an Android app that hide 
 | Hide people to follow | "Recommended for you" boxes. On from the start. |
 | Hide recruiters | Authors whose headline says recruiter, talent acquisition, staffing, HR and similar |
 | Show only recruiters | The opposite: only posts from those people. Turning on one turns off the other |
+| Show only hiring posts | Posts that offer a job, whoever wrote them: "we're hiring", "send your resume", the lines of a job ad, or an attached job. English only |
 | Hide network activity | Posts you only see because someone liked, commented on or follows something |
 | Headline | Words to hide, or words that must be there |
 | Words in the post | The same, for the text of the post |

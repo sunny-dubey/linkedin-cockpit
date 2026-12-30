@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { offersJob } from './hiring';
 
 // ---- What we know about a post ----
 
@@ -26,6 +27,8 @@ export interface PostFacts {
   who?: Who;
   text: string;
   types: PostType[];
+  /** Whether a LinkedIn job is attached, also to the post it reposts. */
+  hasJob?: boolean;
   reactions?: number;
   comments?: number;
   ageHours?: number;
@@ -41,6 +44,7 @@ export interface Settings {
   hideRecruiters: boolean;
   /** The panel never turns this on together with hideRecruiters, or nothing would show. */
   onlyRecruiters: boolean;
+  onlyHiring: boolean;
   /** A filter that is off keeps its words or numbers but hides nothing. */
   useHeadline: boolean;
   headlineHide: string;
@@ -62,7 +66,7 @@ export interface Settings {
 const allOn = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, true])) as Record<K, boolean>;
 
 export const DEFAULTS: Settings = {
-  hideAds: true, hideSuggestions: true, hideActivity: false, hideRecruiters: false, onlyRecruiters: false,
+  hideAds: true, hideSuggestions: true, hideActivity: false, hideRecruiters: false, onlyRecruiters: false, onlyHiring: false,
   useHeadline: false, headlineHide: '', headlineOnly: '',
   useWords: false, wordsHide: '', wordsOnly: '',
   types: allOn(TYPE_KEYS), who: allOn(WHO_KEYS),
@@ -115,6 +119,16 @@ export function isRecruiter(headline: string) {
   return hasAny(text, RECRUITER_WORDS) || TALENT_JOB.test(text) || /(?<![\p{L}\p{N}])(HR|TA)(?![\p{L}\p{N}])/u.test(text);
 }
 
+const hiring = new WeakMap<PostFacts, boolean>();
+/** Whether a post offers a job, whoever wrote it. Remembered, as this is asked again on every change of the page. */
+export function isHiring(post: PostFacts): boolean {
+  const known = hiring.get(post);
+  if (known !== undefined) return known;
+  const found = !!post.hasJob || post.types.includes('job') || offersJob(plain(post.text), !!post.headline && isRecruiter(post.headline));
+  hiring.set(post, found);
+  return found;
+}
+
 // ---- Deciding ----
 
 /** A count or age we could not read passes: a post is only hidden for something we know about it. */
@@ -129,6 +143,7 @@ function within(n: number | undefined, min: number | null, max: number | null) {
 const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = [
   { tip: 'Try turning off Hide recruiters.', hides: (p, s) => s.hideRecruiters && !!p.headline && isRecruiter(p.headline) },
   { tip: 'Try turning off Show only recruiters.', hides: (p, s) => s.onlyRecruiters && !isRecruiter(p.headline ?? '') },
+  { tip: 'Try turning off Show only hiring posts.', hides: (p, s) => s.onlyHiring && !isHiring(p) },
   { tip: 'Try fewer words to hide in headlines.', hides: (p, s) => s.useHeadline && !!p.headline && hasAny(p.headline, s.headlineHide) },
   {
     tip: 'Try more words to look for in headlines.',

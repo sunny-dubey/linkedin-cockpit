@@ -111,6 +111,7 @@ const ICONS = {
   Ads: 'M4 10v4h3l9 4.5v-13L7 10zM19 9.5c1.3 1.4 1.3 3.6 0 5M7.5 14l1.5 5.5',
   Recruiters: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 7-6 1 0 2 .1 2.900.4M15.500 15.500l5 5M20.500 15.500l-5 5',
   OnlyRecruiters: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 7-6 1 0 2 .1 2.900.4M14.500 18.500l2.500 2.500 4.500-5',
+  Hiring: 'M3.500 8h17v11.500h-17zM9 8V5h6v3M3.500 13h17M12 11.800v2.400',
   Suggestions: 'M9 11a3.5 3.5 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-4 2.800-6 6.500-6s6.500 2 6.500 6M19 8v6M16 11h6',
   Activity: 'M7 11v9H3.500v-9zM7 11l4-7.500c1.700 0 2.600 1.200 2.300 2.800L12.800 9.500h5.700c1.300 0 2.200 1.200 1.900 2.400l-1.500 6.400A2.200 2.200 0 0 1 16.800 20H7',
   Headline: 'M3.500 5h17v14h-17zM9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.800 16c.3-1.700 1.500-2.500 3.200-2.500s2.900.800 3.200 2.500M15 9.500h3M15 13h3',
@@ -266,6 +267,7 @@ function App() {
           <Switch icon="Ads" label="Hide ads" checked={s.hideAds} onChange={(hideAds) => update({ hideAds })} />
           <Switch icon="Recruiters" label="Hide recruiters" checked={s.hideRecruiters} onChange={(hideRecruiters) => update(hideRecruiters ? { hideRecruiters, onlyRecruiters: false } : { hideRecruiters })} />
           <Switch icon="OnlyRecruiters" label="Show only recruiters" note="People whose headline says they recruit" checked={s.onlyRecruiters} onChange={(onlyRecruiters) => update(onlyRecruiters ? { onlyRecruiters, hideRecruiters: false } : { onlyRecruiters })} />
+          <Switch icon="Hiring" label="Show only hiring posts" note="Posts that offer a job, from anyone" checked={s.onlyHiring} onChange={(onlyHiring) => update({ onlyHiring })} />
           <Switch icon="Suggestions" label="Hide people to follow" checked={s.hideSuggestions} onChange={(hideSuggestions) => update({ hideSuggestions })} />
           <Switch icon="Activity" label="Hide network activity" note="Posts you see only because someone liked, commented or follows the author" checked={s.hideActivity} onChange={(hideActivity) => update({ hideActivity })} />
         </div>

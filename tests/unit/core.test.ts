@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 vi.mock('wxt/browser', () => ({ browser: {} }));
 import { isFeedPath, readAge, readCount } from '../../lib/linkedin-adapter';
 import { createPacer, roomFor } from '../../lib/pacer';
-import { DEFAULTS, hasAny, isRecruiter, parseCount, shouldShow, suggestChange, toSettings, TYPE_KEYS, WHO_KEYS, type PostFacts, type Settings } from '../../lib/settings';
+import { DEFAULTS, hasAny, isHiring, isRecruiter, parseCount, shouldShow, suggestChange, toSettings, TYPE_KEYS, WHO_KEYS, type PostFacts, type Settings } from '../../lib/settings';
 
 const post = (p: Partial<PostFacts> = {}): PostFacts => ({
   isAd: false, isSuggestion: false, isActivity: false, headline: 'Software Engineer', who: 'second', text: 'Hello', types: ['text'], reactions: 10, comments: 2, ageHours: 5, ...p,
@@ -12,6 +12,29 @@ const shows = (p: Partial<PostFacts>, s: Partial<Settings>) => shouldShow(post(p
 describe('recruiters', () => {
   test.each(['Technical Recruiter @ Acme', 'Lead Recruiter | Ex-Google', 'Talent Acquisition Specialist', 'Senior HR Manager', 'TA Partner at Acme', 'IT Recruitment', 'Headhunter', 'Talent at Acme', 'People | Talent @ Acme', 'Head of Talent', 'Product Hiring for Fullstack, Python', 'Building teams | Recruiters network', 'Human Resources'])('%s', (h) => expect(isRecruiter(h)).toBe(true));
   test.each(['Software Engineer', 'Working 24 hr shifts', 'CTO at Threads', 'Chris | Data', 'Metadata lead', 'Engineering Manager', 'I hire engineers', 'Hiring Engineers! Head of Engineering at Acme', 'We are hiring', 'Talent for design', 'Building talent tools at Acme'])('not %s', (h) => expect(isRecruiter(h)).toBe(false));
+});
+
+describe('hiring posts', () => {
+  test.each([
+    "We're hiring a Backend Engineer", 'We’re hiring!', '𝗪𝗲 𝗮𝗿𝗲 𝗵𝗶𝗿𝗶𝗻𝗴', 'Mindtickle IS HIRING! If you are dreaming', '🚀 Testsigma is Hiring | Backend Engineer | Bengaluru', "🚀 Moody's Corporation Hiring | Software Engineer",
+    "I'm hiring for two founding engineer roles", 'Hiring: SDE 2 at Acme', 'Hiring for our Pune office', 'Come build with us #hiring', 'IIT Guys with 3-6 YOE, I have an open role for you', 'DM me your resume', 'Please share your updated CV',
+    'Interested candidates can write to me', 'We are looking for a designer to join our team', 'Company: Acme 📍 Location: Remote US 💼 Experience: 3+ years', 'Send your resume to jobs@acme.com', 'Hiring Product Engineer, Backend Bangalore | Full Time',
+  ])('%s', (text) => expect(isHiring(post({ text }))).toBe(true));
+  test.each([
+    "I'm looking for a job as a backend developer", 'I am actively looking for new opportunities. DM me, happy to share my resume', '#OpenToWork Please share your leads', "I'm happy to announce that, as a hiring manager in 2026, I don't care about degrees",
+    'The hiring process is broken', 'Nobody is hiring juniors', 'Hiring managers read your resume for six seconds', 'Hiring your first engineer is hard', 'We are not hiring right now', 'Why companies stopped hiring', 'Hiring freeze at Acme', 'Your resume needs one page', 'I got hired at Google!', 'Queues explained', '', 'Hiring for attitude beats hiring for skill',
+  ])('not %s', (text) => expect(isHiring(post({ text }))).toBe(false));
+  test('an attached job is enough, and a recruiter needs to say less', () => {
+    expect(isHiring(post({ hasJob: true, types: ['repost'] }))).toBe(true);
+    expect(isHiring(post({ text: 'New opening in Pune', headline: 'Technical Recruiter' }))).toBe(true);
+    expect(isHiring(post({ text: 'Five resume tips', headline: 'Technical Recruiter' }))).toBe(false);
+  });
+  test('works with the other filters', () => {
+    expect(shows({ text: "We're hiring" }, { onlyHiring: true })).toBe(true);
+    expect(shows({ text: 'Hello' }, { onlyHiring: true })).toBe(false);
+    expect(shows({ text: "We're hiring", headline: 'Recruiter' }, { onlyHiring: true, hideRecruiters: true })).toBe(false);
+    expect(suggestChange([post(), post()], { ...DEFAULTS, onlyHiring: true })).toMatch(/only hiring/);
+  });
 });
 
 describe('words', () => {

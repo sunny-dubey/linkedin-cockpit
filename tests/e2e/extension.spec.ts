@@ -65,6 +65,8 @@ test('hides ads and suggestions from the start, and never draws them', async () 
 test('filters by headline, activity, person and age', async () => {
   await start({ hideRecruiters: true });
   await expect.poll(visible).toEqual(without('rec')); // your own post stays, and a comment does not count
+  await set({ onlyHiring: true });
+  await expect.poll(visible).toEqual(['job', 'me']);
   await set({ onlyRecruiters: true });
   await expect.poll(visible).toEqual(['rec', 'me']);
   await set({ hideActivity: true });
@@ -103,9 +105,10 @@ test('reads unusual posts right', async () => {
     { id: 'plink', name: 'F', text: caption, body: PICTURE },
     { id: 'replink', name: 'G', text: caption, body: REPOST },
     { id: 'nohead', name: 'H', text: 'x', headline: '' },
+    { id: 'lines', name: 'I', text: 'Backend<br>Bangalore' },
     { id: 'pagerec', name: 'Recruiter Ltd', text: 'x', page: true },
   ]);
-  const all = ['3d', 'promo', 'off', 'bold', 'vlink', 'plink', 'replink', 'nohead', 'pagerec'];
+  const all = ['3d', 'promo', 'off', 'bold', 'vlink', 'plink', 'replink', 'nohead', 'lines', 'pagerec'];
   const but = (...ids: string[]) => all.filter((id) => !ids.includes(id));
   await start();
   await expect.poll(visible).toEqual(all);
@@ -115,6 +118,8 @@ test('reads unusual posts right', async () => {
   await expect.poll(visible).toEqual(but('3d'));
   await set({ useHeadline: true, headlineHide: 'artist, promoted' });
   await expect.poll(visible).toEqual(but('3d', 'promo'));
+  await set({ useWords: true, wordsOnly: 'bangalore' });
+  await expect.poll(visible).toEqual(['lines']);
   await set({ types: { video: false } });
   await expect.poll(visible).toEqual(but('vlink'));
   await set({ types: { image: false } });
