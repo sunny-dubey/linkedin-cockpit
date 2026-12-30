@@ -2,10 +2,11 @@
 
 Paste these into the developer dashboard. Pictures: `npm run store`. Package: `npm run zip`.
 
-**Before you submit:** choose the final name, make the privacy policy public, and raise the version.
+**Before you submit:** make the privacy policy public, and raise the version.
 
 ## Store listing
 
+- **Name:** Feed Cockpit
 - **Category:** Social Networking
 - **Language:** English
 - **Summary:** the `description` in `wxt.config.ts`

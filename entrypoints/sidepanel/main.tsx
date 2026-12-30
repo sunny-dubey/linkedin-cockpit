@@ -76,7 +76,7 @@ function Top({ onReset }: { onReset?: () => void }) {
   return (
     <header>
       <img src={logo} alt="" />
-      <h1>LinkedIn Cockpit</h1>
+      <h1>Feed Cockpit</h1>
       {onReset && <button type="button" class="quiet" onClick={onReset}>Reset</button>}
     </header>
   );
@@ -169,7 +169,7 @@ function Welcome() {
       <main>
         <div class="card welcome">
         <h2>Before you start</h2>
-        <p>To filter your feed, LinkedIn Cockpit reads the posts LinkedIn shows you: their authors, headlines, text, and reaction counts.</p>
+        <p>To filter your feed, Feed Cockpit reads the posts LinkedIn shows you: their authors, headlines, text, and reaction counts.</p>
         <p>This stays on your device. Nothing is sent to anyone.</p>
         <p>When few posts fit your filters, it lets LinkedIn load more, as if you had scrolled on.</p>
         <button type="button" onClick={() => void agree()}>Turn on filtering</button>

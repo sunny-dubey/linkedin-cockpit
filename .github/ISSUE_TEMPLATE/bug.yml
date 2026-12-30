@@ -26,5 +26,5 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: LinkedIn Cockpit 0.2.0, Chrome 140 or Android 15
+      placeholder: Feed Cockpit 0.2.0, Chrome 140 or Android 15
     validations: { required: true }

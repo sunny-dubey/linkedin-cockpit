@@ -2,9 +2,9 @@
 
 Last updated: 31 December 2026
 
-This policy covers the LinkedIn Cockpit Chrome extension and Android app.
+This policy covers the Feed Cockpit Chrome extension and Android app.
 
-**In short:** LinkedIn Cockpit works on your device. We don't collect, send, sell or share your data. There is no server, account, analytics or advertising of ours.
+**In short:** Feed Cockpit works on your device. We don't collect, send, sell or share your data. There is no server, account, analytics or advertising of ours.
 
 ## Your agreement
 
@@ -12,7 +12,7 @@ The Chrome extension explains what it reads when you first open its panel. It re
 
 ## What it reads
 
-To decide which posts to show, LinkedIn Cockpit reads the posts LinkedIn puts in your home feed:
+To decide which posts to show, Feed Cockpit reads the posts LinkedIn puts in your home feed:
 
 - the author's name, profile address and headline, and those of a post inside a repost
 - the text, what is attached, how old it is, how many reactions it has, why it is in your feed, and whether it is an ad
@@ -31,7 +31,7 @@ In the Android app, LinkedIn's own site also saves its cookies and site data ins
 
 ## What goes to LinkedIn
 
-LinkedIn Cockpit runs on LinkedIn's own site, and LinkedIn receives your activity as usual under [its privacy policy](https://www.linkedin.com/legal/privacy-policy). When few posts fit your filters, LinkedIn's page loads more posts, and LinkedIn Cockpit may press its "Load more" button. We don't receive any of this.
+Feed Cockpit runs on LinkedIn's own site, and LinkedIn receives your activity as usual under [its privacy policy](https://www.linkedin.com/legal/privacy-policy). When few posts fit your filters, LinkedIn's page loads more posts, and Feed Cockpit may press its "Load more" button. We don't receive any of this.
 
 ## Permissions
 
@@ -44,7 +44,7 @@ LinkedIn Cockpit runs on LinkedIn's own site, and LinkedIn receives your activit
 
 ## Chrome Web Store user data
 
-LinkedIn Cockpit's use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including the Limited Use requirements.
+Feed Cockpit's use of information complies with the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including the Limited Use requirements.
 
 ## Delete your data
 
@@ -55,4 +55,4 @@ LinkedIn Cockpit's use of information complies with the [Chrome Web Store User D
 
 If this policy changes, the new version will be posted here with a new date.
 
-LinkedIn Cockpit is unofficial and is not affiliated with, endorsed by or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation.
+Feed Cockpit is unofficial and is not affiliated with, endorsed by or sponsored by LinkedIn Corporation. LinkedIn is a trademark of LinkedIn Corporation.

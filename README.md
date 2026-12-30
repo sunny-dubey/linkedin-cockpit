@@ -1,6 +1,6 @@
-# LinkedIn Cockpit
+# Feed Cockpit
 
-Your LinkedIn feed, your rules. A Chrome extension and an Android app that hide the posts you don't want. It is the LinkedIn sibling of Social Cockpit. There is no server and no tracking.
+Your LinkedIn feed, your rules. Not made by or connected to LinkedIn. A Chrome extension and an Android app that hide the posts you don't want. It is the LinkedIn sibling of Social Cockpit. There is no server and no tracking.
 
 ## Filters
 

@@ -7,7 +7,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_copies"
         android:icon="@mipmap/ic_launcher"
-        android:label="LinkedIn Cockpit"
+        android:label="Feed Cockpit"
         android:theme="@style/App">
         <activity
             android:name=".MainActivity"
