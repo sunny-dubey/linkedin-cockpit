@@ -80,3 +80,51 @@ test('the pacer stops a search nobody is watching', () => {
   pacer.reset();
   expect(pacer.place('e')).toBe('gone');
 });
+
+describe('filter edge cases', () => {
+  test('fancy letters, quotes and marks still match', () => {
+    expect(isRecruiter('𝗧𝗲𝗰𝗵𝗻𝗶𝗰𝗮𝗹 𝗥𝗲𝗰𝗿𝘂𝗶𝘁𝗲𝗿 at Acme')).toBe(true);
+    expect(isRecruiter('Ｓｅｎｉｏｒ ＨＲ')).toBe(true);
+    expect(hasAny('I’m hiring', "i'm hiring")).toBe(true);
+    expect(hasAny('किताब', 'क')).toBe(false);
+    expect(hasAny('Tech\u00a0lead', 'tech lead')).toBe(true);
+  });
+  test('odd words do not break the match', () => {
+    for (const words of ['(', '[a', '\\', '.*', '+', '?', ',,,', '***']) expect(() => hasAny('Plain text', words)).not.toThrow();
+    expect(hasAny('Plain text', '.*')).toBe(false);
+    expect(hasAny('C# and .NET', 'c#')).toBe(true);
+    expect(hasAny('C# and .NET', '.net')).toBe(true);
+  });
+  test('ages, and headlines that look like one', () => {
+    expect(['1d', '3d •', '1w • Edited •', '1yr •'].map(readAge)).toEqual([24, 72, 168, 8760]);
+    expect(['3D Artist', '3D', '5 M views', '10 Y in sales', '2 d animator'].map(readAge)).toEqual(Array(5).fill(undefined));
+  });
+  test('limits include their own number, and a zero counts', () => {
+    expect(shows({ reactions: 50 }, { useReactions: true, minReactions: 50, maxReactions: 50 })).toBe(true);
+    expect([50, 200, 900].map((reactions) => shows({ reactions }, { useReactions: true, minReactions: 500, maxReactions: 100 }))).toEqual([false, true, false]);
+    expect(shows({ reactions: 0 }, { useReactions: true, minReactions: 1 })).toBe(false);
+    expect(shows({ reactions: 0 }, { useReactions: true, maxReactions: 0 })).toBe(true);
+    expect(shows({ comments: 3 }, { useComments: true, maxComments: 2 })).toBe(false);
+    expect(shows({ comments: 3 }, { useComments: false, maxComments: 2 })).toBe(true);
+    expect(shows({ ageHours: 24 }, { maxAgeHours: 24 })).toBe(true);
+    expect(shows({ ageHours: undefined }, { maxAgeHours: 24 })).toBe(true);
+  });
+  test('filters add up, and hiding wins over looking for', () => {
+    const s = { hideRecruiters: true, useHeadline: true, headlineOnly: 'engineer', headlineHide: 'intern', useWords: true, wordsHide: 'crypto' };
+    expect(shows({}, s)).toBe(true);
+    expect(shows({ headline: 'Engineer, intern' }, s)).toBe(false);
+    expect(shows({ headline: 'Engineer and Recruiter' }, s)).toBe(false);
+    expect(shows({ text: 'Crypto news' }, s)).toBe(false);
+    expect(shows({ headline: undefined }, s)).toBe(false);
+  });
+  test('ads and suggestions follow only their own switch', () => {
+    expect(shows({ isAd: true, reactions: 0 }, { hideAds: false, useReactions: true, minReactions: 5 })).toBe(true);
+    expect(shows({ isSuggestion: true }, { hideSuggestions: false })).toBe(true);
+  });
+  test('broken saved settings fall back', () => {
+    for (const bad of [null, undefined, 'x', 7, {}, { types: null, who: null }]) expect(toSettings(bad)).toEqual(DEFAULTS);
+  });
+  test('typed numbers', () => {
+    expect(['1.5k', '2M', ' 1,000 ', '0', '-5', '5kk', '1e3', '.5k'].map(parseCount)).toEqual([1500, 2e6, 1000, 0, undefined, undefined, undefined, 500]);
+  });
+});
