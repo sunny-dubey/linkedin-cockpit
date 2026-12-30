@@ -50,13 +50,13 @@ function install(id) {
   if (said) console.log(said);
   if (put.status !== 0) {
     if (said.includes('INSTALL_FAILED_UPDATE_INCOMPATIBLE'))
-      console.error(`\nThe phone has a copy of LinkedIn Cockpit signed with another key, which this build can't update.
+      console.error(`\nThe phone has a copy of Feed Cockpit signed with another key, which this build can't update.
 Remove it, then run this again. That signs you out of LinkedIn in the app and clears your filters:
   "${adbPath}" -s ${id} uninstall ${APP}`);
     return false;
   }
   const ok = run(adbPath, ['-s', id, 'shell', 'am', 'start', '-n', `${APP}/.MainActivity`]);
-  if (ok) console.log(`LinkedIn Cockpit is open on ${id}.`);
+  if (ok) console.log(`Feed Cockpit is open on ${id}.`);
   return ok;
 }
 

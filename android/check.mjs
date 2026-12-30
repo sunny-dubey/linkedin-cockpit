@@ -24,7 +24,7 @@ const posts = [
 
 adb('shell', 'am', 'force-stop', APP);
 adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`);
-await wait(6000); // the panel loads after the first page shows, and pages opened later are not seen
+await wait(9000); // the panel loads after the first page shows, and pages opened later are not seen
 const [device] = await android.devices();
 const pageOf = async (part) => {
   for (let i = 0; i < 40; i++) {
@@ -66,7 +66,7 @@ try {
   await wait(1200);
   await until(() => panel.evaluate(() => document.querySelector('.live')?.textContent), (t) => /shown/.test(t));
   check('the panel counts posts', /9 of 10 posts shown/.test(await panel.evaluate(() => document.querySelector('.live').textContent)), await panel.evaluate(() => document.querySelector('.live').textContent));
-  await panel.evaluate(() => document.querySelector('[aria-label="Hide recruiters"]').click());
+  await panel.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Hide recruiters').click());
   now = await until(visible, (v) => !v.includes('rec'));
   check('hides recruiters from the panel', !now.includes('rec') && now.includes('eng'), now);
   await wait(600);

@@ -33,6 +33,8 @@ export const LINK = `<a href="https://example.com/a">${media('image-shrink_1280'
 export const ARTICLE = `<a href="/pulse/long-read">${media('article-cover_image-shrink_600_2000')}<p>Long read</p></a>`;
 export const JOB = '<a href="/jobs/view/1/"><p>Backend Engineer</p></a>';
 export const EVENT = '<a href="/events/7/"><p>Meetup</p></a>';
+/** As LinkedIn draws it: the author, headline and age of the post inside, and then its words as a link to it. */
+export const repostBy = (headline: string, page = false) => `<a href="/${page ? 'company' : 'in'}/third/"><p>Third Person</p></a><a href="/${page ? 'company' : 'in'}/third/"><p>${page ? '' : '• 2nd'}</p></a><p>${headline}</p><p>8h • </p><a href="/feed/update/urn:li:share:1/"><p><span data-testid="expandable-text-box">The first post</span></p></a>`;
 export const REPOST = '<a href="/in/third/"><p>Third Person</p><p> • 2nd</p></a><p>Writer</p><p>8h • </p><a href="/feed/update/urn:li:ugcPost:1/"><p>The first post</p></a>';
 
 /** Scrolls inside `main` and loads more when its end comes near, like LinkedIn. */
@@ -44,7 +46,7 @@ export const feedPage = (first: FakePost[], more: FakePost[][] = [], button = fa
 ${first.map(card).join('')}${button ? '<div id="end"><button type="button" onclick="load()">Load more</button></div>' : '<div id="end" style="height:1px"></div>'}</div></section></main>
 <script>
 window.loads=0; const more=${JSON.stringify(more.map((batch) => batch.map(card).join('')))}; const end=document.getElementById('end');
-function load(){if(!more.length)return;loads++;const t=document.createElement('template');t.innerHTML=more.shift();end.before(t.content)}
+window.silent=false; function load(){if(!more.length||silent)return;loads++;const t=document.createElement('template');t.innerHTML=more.shift();end.before(t.content)}
 ${button ? '' : 'setInterval(()=>{ if(end.getBoundingClientRect().top<innerHeight*2)load() },60);'}
 // Notes any post that should stay hidden but is drawn, frame by frame.
 window.seen=new Set(); (function look(){for(const c of document.querySelectorAll('.card'))if(c.checkVisibility({visibilityProperty:true}))seen.add(c.id);requestAnimationFrame(look)})();

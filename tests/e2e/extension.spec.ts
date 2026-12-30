@@ -1,6 +1,6 @@
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import { ARTICLE, BIG_PICTURE, DOCUMENT, EVENT, feedPage, JOB, LINK, PICTURE, REPOST, VIDEO, type FakePost } from '../fixtures';
+import { ARTICLE, BIG_PICTURE, DOCUMENT, EVENT, feedPage, JOB, LINK, PICTURE, REPOST, repostBy, VIDEO, type FakePost } from '../fixtures';
 
 const POSTS: FakePost[] = [
   { id: 'eng', name: 'Mira', text: 'Queues explained', reactions: '1,247', comments: '13', comment: 'Recruiter here' },
@@ -63,17 +63,17 @@ test('hides ads and suggestions from the start, and never draws them', async () 
 });
 
 test('filters by headline, activity, person and age', async () => {
-  await start({ hideRecruiters: true });
+  await start({ recruiters: 'hide' });
   await expect.poll(visible).toEqual(without('rec')); // your own post stays, and a comment does not count
+  await set({ onlyHiring: true });
+  await expect.poll(visible).toEqual(['job', 'me']);
+  await set({ recruiters: 'only' });
+  await expect.poll(visible).toEqual(['rec', 'me']);
   await set({ hideActivity: true });
   await expect.poll(visible).toEqual(without('act'));
-  await set({ who: { third: false, page: false } });
-  await expect.poll(visible).toEqual(without('act', 'pag'));
-  await set({ who: { first: false, following: false } });
-  await expect.poll(visible).toEqual(without('rep', 'pic'));
   await set({ maxAgeHours: 24 });
   await expect.poll(visible).toEqual(without('vid'));
-  await set({ useReactions: true, minReactions: 1000 });
+  await set({ minReactions: 1000 });
   await expect.poll(visible).toEqual(['eng', 'me']);
   await set({ useWords: true, wordsOnly: 'queue' });
   await expect.poll(visible).toEqual(['eng', 'me']);
@@ -82,9 +82,9 @@ test('filters by headline, activity, person and age', async () => {
 });
 
 test('tells the post types apart', async () => {
-  const none = { text: false, image: false, video: false, document: false, link: false, article: false, job: false, event: false, poll: false, repost: false };
+  const none = { text: false, image: false, video: false, document: false, link: false, job: false, repost: false };
   await start();
-  for (const [type, ids] of Object.entries({ image: ['pic', 'big'], video: ['vid'], document: ['doc'], link: ['lnk', 'inl'], article: ['art'], job: ['job'], event: ['evt'], repost: ['rep'], text: ['eng', 'rec', 'act', 'pag'] })) {
+  for (const [type, ids] of Object.entries({ image: ['pic', 'big'], video: ['vid'], document: ['doc'], link: ['lnk', 'inl', 'art', 'evt'], job: ['job'], repost: ['rep'], text: ['eng', 'rec', 'act', 'pag'] })) {
     await set({ types: { ...none, [type]: true } });
     await expect.poll(visible, type).toEqual([...ids, 'me']);
   }
@@ -101,35 +101,68 @@ test('reads unusual posts right', async () => {
     { id: 'plink', name: 'F', text: caption, body: PICTURE },
     { id: 'replink', name: 'G', text: caption, body: REPOST },
     { id: 'nohead', name: 'H', text: 'x', headline: '' },
+    { id: 'lines', name: 'I', text: 'Backend<br>Bangalore' },
     { id: 'pagerec', name: 'Recruiter Ltd', text: 'x', page: true },
   ]);
-  const all = ['3d', 'promo', 'off', 'bold', 'vlink', 'plink', 'replink', 'nohead', 'pagerec'];
+  const all = ['3d', 'promo', 'off', 'bold', 'vlink', 'plink', 'replink', 'nohead', 'lines', 'pagerec'];
   const but = (...ids: string[]) => all.filter((id) => !ids.includes(id));
   await start();
   await expect.poll(visible).toEqual(all);
-  await set({ hideRecruiters: true });
+  await set({ recruiters: 'hide' });
   await expect.poll(visible).toEqual(but('bold'));
   await set({ maxAgeHours: 24 });
   await expect.poll(visible).toEqual(but('3d'));
   await set({ useHeadline: true, headlineHide: 'artist, promoted' });
   await expect.poll(visible).toEqual(but('3d', 'promo'));
+  await set({ useWords: true, wordsOnly: 'bangalore' });
+  await expect.poll(visible).toEqual(['lines']);
   await set({ types: { video: false } });
   await expect.poll(visible).toEqual(but('vlink'));
   await set({ types: { image: false } });
   await expect.poll(visible).toEqual(but('plink'));
-  await set({ useReactions: true, minReactions: 50 });
+  await set({ minReactions: 50 });
   await expect.poll(visible).toEqual(['off']);
-  await set({ useComments: true, minComments: 1 });
-  await expect.poll(visible).toEqual(['off']); // could not be read, so not held against it
+});
+
+test('a repost counts as from both people', async () => {
+  html = feedPage([
+    { id: 'page', name: 'Jobs Page', text: 'Great opportunity', page: true, body: repostBy('Talent Acquisition Specialist') },
+    { id: 'eng', name: 'A', text: 'x', body: repostBy('Engineer') },
+    { id: 'rec', name: 'B', text: 'x', headline: 'Recruiter', body: repostBy('Engineer') },
+    { id: 'firm', name: 'C', text: 'x', body: repostBy('Recruiter, 900 followers', true) },
+    { id: 'tool', name: 'D', text: 'x', headline: "Founder · A recruiter's judgement for every application" },
+  ]);
+  await start({ recruiters: 'only' });
+  await expect.poll(visible).toEqual(['page', 'rec']);
+  await set({ recruiters: 'hide' });
+  await expect.poll(visible).toEqual(['eng', 'firm', 'tool']);
+});
+
+test('what is attached late counts the same as what is there from the start', async () => {
+  const late = [DOCUMENT, PICTURE, VIDEO, JOB, repostBy('Recruiter')];
+  const ids = late.map((_, i) => `l${i}`);
+  const run = async (settings: object, wait: number) => {
+    html = feedPage([...late.map((body, i): FakePost => ({ id: ids[i]!, name: 'N', text: 'x', body: wait ? `<div class="late" data-body="${i}"></div>` : body })), { id: 'plain', name: 'N', text: 'x' }]);
+    await start(settings);
+    await page.waitForTimeout(300 + wait);
+    if (wait) await page.evaluate((all) => { for (const el of document.querySelectorAll<HTMLElement>('.late')) el.outerHTML = all[Number(el.dataset.body)]!; }, late);
+    await page.waitForTimeout(400);
+    return visible();
+  };
+  for (const settings of [{ types: { text: false } }, { types: { document: false, video: false } }, { types: { repost: false, job: false } }, { recruiters: 'only' }, { onlyHiring: true }]) {
+    const atOnce = await run(settings, 0);
+    expect(atOnce.length, JSON.stringify(settings)).toBeGreaterThan(0);
+    for (const wait of [100, 1_200]) expect(await run(settings, wait), JSON.stringify(settings)).toEqual(atOnce);
+  }
 });
 
 test('stops loading when nothing fits, says why, and goes on when asked', async () => {
   const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: '3' }));
   html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)));
-  await start({ useReactions: true, minReactions: 50 });
+  await start({ minReactions: 50 });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
   await expect(box).toHaveAttribute('data-kind', 'paused', { timeout: 15_000 });
-  await expect(box).toContainText('Try a wider range of reactions.');
+  await expect(box).toContainText('Try allowing fewer reactions.');
   // In the feed's column, clear of LinkedIn's tabs at the top.
   const at = (await box.boundingBox())!;
   expect(at.y).toBeGreaterThan(page.viewportSize()!.height / 2);
@@ -146,7 +179,7 @@ test('stops loading when nothing fits, says why, and goes on when asked', async 
 test('leaves no holes between posts that fit, also once it stops loading', async () => {
   const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: b % 5 === 4 && i === 2 ? '90' : '3' }));
   html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)));
-  await start({ useReactions: true, minReactions: 50 });
+  await start({ minReactions: 50 });
   // Scrolling on brings more posts, a few of which fit, also after the search has paused.
   const box = page.locator('linkedin-cockpit-notice [role=status]');
   let after = 0;
@@ -177,7 +210,7 @@ test('presses Load more in a narrow window, and stops when nothing fits', async 
   expect(await loads()).toBe(0); // the end is far below
   await page.evaluate(() => { const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
   await expect.poll(loads).toBe(1);
-  await set({ useReactions: true, minReactions: 50 });
+  await set({ minReactions: 50 });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
   await expect(box).toHaveAttribute('data-kind', 'paused', { timeout: 15_000 });
   const before = await loads();
@@ -185,6 +218,55 @@ test('presses Load more in a narrow window, and stops when nothing fits', async 
   expect(await loads()).toBe(before);
   expect(before).toBeLessThan(20);
   expect(await page.locator('[data-linkedin-cockpit-hidden=space]').count()).toBe(0);
+});
+
+test('nothing changes under you while you scroll', async () => {
+  const some = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `s${b}-${i}`, name: 'N', text: 'x', headline: (b + i) % 3 ? 'Engineer' : 'Technical Recruiter', reactions: String(20 + ((b * 7 + i * 13) % 60)) }));
+  const fits = Array.from({ length: 16 }, (_, b) => some(b)).flat().filter((p) => p.headline !== 'Engineer' && Number(p.reactions) >= 50).map((p) => p.id);
+  expect(fits.length).toBeGreaterThan(5);
+  const run = async () => {
+    html = feedPage(some(0), Array.from({ length: 15 }, (_, b) => some(b + 1)));
+    await start({ recruiters: 'only', minReactions: 50 });
+    await page.evaluate(() => {
+      const w = window as any;
+      // Likes keep changing on every post, as they do on LinkedIn, and LinkedIn draws posts again.
+      w.tick = setInterval(() => {
+        for (const span of document.querySelectorAll('[aria-label^=Reaction] span')) span.textContent = span.textContent === '1' ? '900' : '1';
+      }, 50);
+    });
+    for (let i = 0; i < 40; i++) {
+      await page.evaluate((up) => document.querySelector('main')!.scrollBy(0, up ? -500 : 700), i % 4 === 3);
+      await page.waitForTimeout(40);
+    }
+    await page.evaluate(() => {
+      const main = document.querySelector('main')!;
+      for (const row of document.querySelectorAll('[data-lazy-mount-id^=ms]')) row.innerHTML = row.innerHTML.replace(/ data-linkedin-cockpit-hidden="\w+"/g, '');
+      main.scrollTop = 0;
+    });
+    await page.waitForTimeout(200);
+    const seen = await page.evaluate(() => [...(window as any).seen].map((id: string) => id.slice(1)));
+    return { shown: await visible(), seen };
+  };
+  const first = await run();
+  expect(first.shown).toEqual(fits);
+  expect([...first.seen].sort()).toEqual([...fits].sort()); // no other post was ever drawn, not for one frame
+  const second = await run();
+  expect(second.shown).toEqual(first.shown);
+});
+
+test('says so when LinkedIn stops sending posts, and goes on when it is back', async () => {
+  const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x' }));
+  html = feedPage(batch(0), [batch(1), batch(2)], true);
+  await start();
+  await page.evaluate(() => { (window as any).silent = true; const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(box).toHaveAttribute('data-kind', 'stuck', { timeout: 14_000 });
+  await expect(box.getByRole('button', { name: 'Refresh feed' })).toBeVisible();
+  await page.evaluate(() => { (window as any).silent = false; });
+  await page.mouse.move(300, 300);
+  await page.mouse.wheel(0, 50);
+  await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(0);
+  await expect(box).toBeHidden();
 });
 
 test('filters the Network tab too', async () => {
@@ -196,7 +278,7 @@ test('filters the Network tab too', async () => {
 test('starts over when you switch between For you and Network', async () => {
   html = feedPage(Array.from({ length: 80 }, (_, i) => ({ id: `p${i}`, name: 'N', text: 'x', reactions: '3' })));
   await start();
-  await set({ useReactions: true, minReactions: 50 });
+  await set({ minReactions: 50 });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
   await expect(box).toHaveAttribute('data-kind', 'paused');
   // LinkedIn swaps the list without loading a new page.
@@ -221,7 +303,7 @@ test('starts over when you switch between For you and Network', async () => {
 test('many hidden posts in a row leave no gap', async () => {
   html = feedPage([...Array.from({ length: 30 }, (_, i): FakePost => ({ id: `r${i}`, name: 'R', text: 'x', headline: 'Recruiter' })), { id: 'last', name: 'Eng', text: 'x' }]);
   const top = () => page.locator('#plast').evaluate((el) => el.getBoundingClientRect().top - document.querySelector('[data-lazy-mount-id="s"]')!.getBoundingClientRect().bottom);
-  await start({ hideRecruiters: true });
+  await start({ recruiters: 'hide' });
   await expect.poll(visible).toEqual(['last']);
   expect(await top()).toBeLessThanOrEqual(8);
   await set({});
@@ -232,7 +314,8 @@ test('says why the feed is empty, and opens the panel from there', async () => {
   html = feedPage(Array.from({ length: 30 }, (_, i): FakePost => ({ id: `t${i}`, name: 'N', text: 'x' })));
   await start({ types: { text: false } });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
-  await expect(box).toContainText('None of 30 posts fit your filters');
+  await expect(box).toContainText('30 checked, 0 found');
+  await expect(box).toContainText('None of 30 posts fit your filters', { timeout: 8_000 }); // once no more come
   await expect(box).toContainText('Try turning on more post types.');
   await (await worker()).evaluate(() => { const c = (globalThis as any).chrome; const open = c.sidePanel.open.bind(c.sidePanel); (globalThis as any).opened = 'no'; c.sidePanel.open = (o: object) => open(o).then(() => { (globalThis as any).opened = 'yes'; }, (e: Error) => { (globalThis as any).opened = e.message; }); });
   await box.getByRole('button', { name: 'Edit filters' }).click();
@@ -254,11 +337,20 @@ test('the panel changes the feed', async () => {
   const errors: string[] = [];
   panel.on('pageerror', (e) => errors.push(e.message));
   await panel.goto(`chrome-extension://${id}/sidepanel.html`);
-  await panel.getByRole('switch', { name: 'Hide recruiters' }).check();
+  await panel.getByRole('button', { name: 'Only recruiters' }).click();
+  await expect.poll(visible).toEqual(['rec', 'me']);
+  await panel.getByRole('button', { name: 'Hide recruiters' }).click();
+  await expect(panel.getByRole('button', { name: 'Only recruiters' })).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(visible).toEqual(without('rec'));
+  await panel.getByRole('button', { name: '500+' }).click();
+  await expect.poll(visible).toEqual(['eng', 'me']);
+  await panel.getByRole('group', { name: 'Reactions' }).getByRole('button', { name: 'Any' }).click();
+  await panel.getByText('More filters').click();
   await panel.getByRole('button', { name: 'Videos' }).click();
   await panel.getByRole('switch', { name: 'Filter by headline' }).check();
   await panel.getByLabel('Hide if it has').fill('ceo, poet');
   await panel.getByLabel('Hide if it has').press('Enter');
+  await expect(panel.locator('summary')).toContainText('2 on');
   for (const colorScheme of ['light', 'dark'] as const) {
     await panel.emulateMedia({ colorScheme });
     await panel.screenshot({ path: `test-results/panel-${colorScheme}.png`, fullPage: true });
@@ -266,11 +358,12 @@ test('the panel changes the feed', async () => {
   await page.bringToFront();
   await expect.poll(visible).toEqual(without('rec', 'vid'));
   await panel.reload();
+  await panel.getByText('More filters').click();
   await expect(panel.getByLabel('Hide if it has')).toHaveValue('ceo, poet');
   await panel.getByRole('button', { name: 'Select all' }).click();
   await expect(panel.getByRole('button', { name: 'Videos' })).toHaveAttribute('aria-pressed', 'true');
   await panel.getByRole('button', { name: 'Reset' }).click();
-  await expect(panel.getByRole('switch', { name: 'Hide recruiters' })).not.toBeChecked();
+  await expect(panel.getByRole('button', { name: 'Everyone' })).toHaveAttribute('aria-pressed', 'true');
   await expect(panel.getByRole('button', { name: 'Reset' })).toHaveCount(0);
   await panel.getByRole('switch', { name: 'Filter by headline' }).check();
   await expect(panel.getByLabel('Hide if it has')).toHaveValue('ceo, poet'); // your words survive a reset

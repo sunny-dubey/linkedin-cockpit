@@ -1,18 +1,12 @@
 import { browser } from 'wxt/browser';
+import { offersJob } from './hiring';
 
 // ---- What we know about a post ----
 
-export const TYPE_KEYS = ['text', 'image', 'video', 'document', 'link', 'article', 'job', 'event', 'poll', 'repost'] as const;
+export const TYPE_KEYS = ['text', 'image', 'video', 'document', 'link', 'job', 'repost'] as const;
 export type PostType = (typeof TYPE_KEYS)[number];
 export const TYPE_NAMES: Record<PostType, string> = {
-  text: 'Text only', image: 'Images', video: 'Videos', document: 'Documents', link: 'Links',
-  article: 'Articles', job: 'Jobs', event: 'Events', poll: 'Polls', repost: 'Reposts',
-};
-
-export const WHO_KEYS = ['first', 'following', 'second', 'third', 'page'] as const;
-export type Who = (typeof WHO_KEYS)[number];
-export const WHO_NAMES: Record<Who, string> = {
-  first: 'Connections', following: 'Following', second: '2nd degree', third: '3rd degree and beyond', page: 'Company pages',
+  text: 'Text only', image: 'Images', video: 'Videos', document: 'Documents', link: 'Links and articles', job: 'Attached jobs', repost: 'Reposts',
 };
 
 /** undefined means LinkedIn did not show it, or we could not read it. */
@@ -23,61 +17,53 @@ export interface PostFacts {
   /** In your feed only because of someone else, such as "Asha likes this". */
   isActivity: boolean;
   headline?: string;
-  who?: Who;
+  /** In a repost: the headline of who wrote the post inside it. */
+  originalHeadline?: string;
   text: string;
   types: PostType[];
+  /** Whether a LinkedIn job is attached, also to the post it reposts. */
+  hasJob?: boolean;
   reactions?: number;
-  comments?: number;
   ageHours?: number;
 }
 
 // ---- Settings ----
 
-/** null means "no limit" */
+export const RECRUITER_CHOICES = ['all', 'hide', 'only'] as const;
 export interface Settings {
+  /** Also "Recommended for you" and other boxes that are not posts. */
   hideAds: boolean;
-  hideSuggestions: boolean;
   hideActivity: boolean;
-  hideRecruiters: boolean;
-  /** A filter that is off keeps its words or numbers but hides nothing. */
-  useHeadline: boolean;
-  headlineHide: string;
-  headlineOnly: string;
+  onlyHiring: boolean;
+  recruiters: (typeof RECRUITER_CHOICES)[number];
+  /** null means any age */
+  maxAgeHours: number | null;
+  /** A filter that is off keeps its words but hides nothing. */
   useWords: boolean;
   wordsHide: string;
   wordsOnly: string;
-  types: Record<PostType, boolean>;
-  who: Record<Who, boolean>;
-  useReactions: boolean;
+  /** null means any number */
   minReactions: number | null;
-  maxReactions: number | null;
-  useComments: boolean;
-  minComments: number | null;
-  maxComments: number | null;
-  maxAgeHours: number | null;
+  useHeadline: boolean;
+  headlineHide: string;
+  headlineOnly: string;
+  types: Record<PostType, boolean>;
 }
 
 const allOn = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, true])) as Record<K, boolean>;
 
 export const DEFAULTS: Settings = {
-  hideAds: true, hideSuggestions: true, hideActivity: false, hideRecruiters: false,
-  useHeadline: false, headlineHide: '', headlineOnly: '',
+  hideAds: true, hideActivity: false, onlyHiring: false, recruiters: 'all', maxAgeHours: null,
   useWords: false, wordsHide: '', wordsOnly: '',
-  types: allOn(TYPE_KEYS), who: allOn(WHO_KEYS),
-  useReactions: false, minReactions: null, maxReactions: null,
-  useComments: false, minComments: null, maxComments: null,
-  maxAgeHours: null,
+  minReactions: null,
+  useHeadline: false, headlineHide: '', headlineOnly: '',
+  types: allOn(TYPE_KEYS),
 };
 
-/** Everything shows again, except ads and suggestions. Your words and numbers are kept for the next time you turn their filter on. */
+/** Everything shows again, except ads. Your words are kept for the next time you turn their filter on. */
 export const resetFilters = (s: Settings): Settings => ({
-  ...DEFAULTS,
-  headlineHide: s.headlineHide, headlineOnly: s.headlineOnly, wordsHide: s.wordsHide, wordsOnly: s.wordsOnly,
-  minReactions: s.minReactions, maxReactions: s.maxReactions, minComments: s.minComments, maxComments: s.maxComments,
+  ...DEFAULTS, headlineHide: s.headlineHide, headlineOnly: s.headlineOnly, wordsHide: s.wordsHide, wordsOnly: s.wordsOnly,
 });
-
-export const FILTERS = ['Reactions', 'Comments'] as const;
-export type Filter = (typeof FILTERS)[number];
 
 // ---- Words ----
 
@@ -109,42 +95,48 @@ const RECRUITER_WORDS = 'recruiter, recruiting, recruitment, talent acquisition,
 const TALENT_JOB = /(?:^|[|•·,&–-])\s*talent\s*(?:at\s|[@|•·,&–-]|$)/i;
 /** Whether a headline is a recruiter's. "HR" and "TA" count only in capitals, as "hr" is also short for hour. */
 export function isRecruiter(headline: string) {
-  const text = plain(headline);
+  // "A recruiter's judgement for every application" and "AI for recruiters" are about recruiters, not by one.
+  const text = plain(headline).replace(/\brecruiter(?:'s|s')(?!\p{L})|\b(?:for|helping|helps) (?:\p{L}+ )?recruiters?\b/giu, ' ');
   return hasAny(text, RECRUITER_WORDS) || TALENT_JOB.test(text) || /(?<![\p{L}\p{N}])(HR|TA)(?![\p{L}\p{N}])/u.test(text);
+}
+
+/** A repost counts as from both: who shared it, and who wrote it. */
+const headlines = (p: PostFacts) => [p.headline, p.originalHeadline].filter((h): h is string => !!h);
+const byRecruiter = (p: PostFacts) => headlines(p).some(isRecruiter);
+
+const hiring = new WeakMap<PostFacts, boolean>();
+/** Whether a post offers a job, whoever wrote it. Remembered, as this is asked again on every change of the page. */
+export function isHiring(post: PostFacts): boolean {
+  const known = hiring.get(post);
+  if (known !== undefined) return known;
+  const found = !!post.hasJob || post.types.includes('job') || offersJob(plain(post.text), byRecruiter(post));
+  hiring.set(post, found);
+  return found;
 }
 
 // ---- Deciding ----
 
-/** A count or age we could not read passes: a post is only hidden for something we know about it. */
-function within(n: number | undefined, min: number | null, max: number | null) {
-  if (n === undefined) return true;
-  // "500 to 100" means the same as "100 to 500". Otherwise nothing would show, also while you are still typing.
-  if (min !== null && max !== null && min > max) [min, max] = [max, min];
-  return (min === null || n >= min) && (max === null || n <= max);
-}
-
-/** Each reason to hide a post, with what to say when it hides too much. */
+/** Each reason to hide a post, with what to say when it hides too much. A count or age we could not read is not held against a post. */
 const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = [
-  { tip: 'Try turning off Hide recruiters.', hides: (p, s) => s.hideRecruiters && !!p.headline && isRecruiter(p.headline) },
-  { tip: 'Try fewer words to hide in headlines.', hides: (p, s) => s.useHeadline && !!p.headline && hasAny(p.headline, s.headlineHide) },
-  {
-    tip: 'Try more words to look for in headlines.',
-    hides: (p, s) => s.useHeadline && wordList(s.headlineOnly).length > 0 && !hasAny(p.headline ?? '', s.headlineOnly),
-  },
+  { tip: 'Try showing posts by recruiters too.', hides: (p, s) => s.recruiters === 'hide' && byRecruiter(p) },
+  { tip: 'Try showing posts by everyone, not only recruiters.', hides: (p, s) => s.recruiters === 'only' && !byRecruiter(p) },
+  { tip: 'Try turning off Show only hiring posts.', hides: (p, s) => s.onlyHiring && !isHiring(p) },
+  { tip: 'Try turning off Hide network activity.', hides: (p, s) => s.hideActivity && p.isActivity },
+  { tip: 'Try allowing older posts.', hides: (p, s) => s.maxAgeHours !== null && p.ageHours !== undefined && p.ageHours > s.maxAgeHours },
   { tip: 'Try fewer words to hide in posts.', hides: (p, s) => s.useWords && hasAny(p.text, s.wordsHide) },
   { tip: 'Try more words to look for in posts.', hides: (p, s) => s.useWords && wordList(s.wordsOnly).length > 0 && !hasAny(p.text, s.wordsOnly) },
+  { tip: 'Try allowing fewer reactions.', hides: (p, s) => s.minReactions !== null && p.reactions !== undefined && p.reactions < s.minReactions },
+  { tip: 'Try fewer words to hide in headlines.', hides: (p, s) => s.useHeadline && headlines(p).some((h) => hasAny(h, s.headlineHide)) },
+  {
+    tip: 'Try more words to look for in headlines.',
+    hides: (p, s) => s.useHeadline && wordList(s.headlineOnly).length > 0 && !headlines(p).some((h) => hasAny(h, s.headlineOnly)),
+  },
   { tip: 'Try turning on more post types.', hides: (p, s) => p.types.length > 0 && !p.types.some((t) => s.types[t]) },
-  { tip: 'Try showing posts from more people.', hides: (p, s) => !!p.who && !s.who[p.who] },
-  { tip: 'Try turning off Hide network activity.', hides: (p, s) => s.hideActivity && p.isActivity },
-  { tip: 'Try a wider range of reactions.', hides: (p, s) => s.useReactions && !within(p.reactions, s.minReactions, s.maxReactions) },
-  { tip: 'Try a wider range of comments.', hides: (p, s) => s.useComments && !within(p.comments, s.minComments, s.maxComments) },
-  { tip: 'Try allowing older posts.', hides: (p, s) => !within(p.ageHours, null, s.maxAgeHours) },
 ];
 
 /** The one place that decides. The same facts and settings always give the same answer. */
 export function shouldShow(post: PostFacts, s: Settings): boolean {
-  if (post.isAd) return !s.hideAds;
-  if (post.isSuggestion) return !s.hideSuggestions;
+  if (post.isAd || post.isSuggestion) return !s.hideAds;
   return !RULES.some((rule) => rule.hides(post, s));
 }
 
@@ -162,17 +154,6 @@ export function suggestChange(posts: PostFacts[], s: Settings): string {
     if (score > best) [best, tip] = [score, rule.tip];
   }
   return tip;
-}
-
-// ---- Numbers ----
-
-/** Reads "5000", "5,000", "5k" or "1.2m". Empty means no limit; undefined means not a number. */
-export function parseCount(text: string): number | null | undefined {
-  const clean = text.replace(/[\s,]/g, '').toLowerCase();
-  if (!clean) return null;
-  const match = clean.match(/^(\d+(?:\.\d+)?|\.\d+)([km]?)$/);
-  if (!match) return undefined;
-  return Math.round(Number(match[1]) * (match[2] === 'm' ? 1e6 : match[2] === 'k' ? 1e3 : 1));
 }
 
 // ---- What the panel asks the open LinkedIn page for ----
@@ -196,10 +177,14 @@ const KEYS = Object.keys(DEFAULTS) as (keyof Settings)[];
 export const sameSettings = (a: Settings, b: Settings) => JSON.stringify(KEYS.map((k) => a[k])) === JSON.stringify(KEYS.map((k) => b[k]));
 
 export function toSettings(stored: unknown): Settings {
-  const saved = (stored ?? {}) as Partial<Settings>;
-  const known = Object.fromEntries(KEYS.filter((k) => saved[k] !== undefined).map((k) => [k, saved[k]]));
-  // Types added in a later version start out on.
-  return { ...DEFAULTS, ...known, types: { ...DEFAULTS.types, ...saved.types }, who: { ...DEFAULTS.who, ...saved.who } };
+  const saved = (stored && typeof stored === 'object' ? stored : {}) as Partial<Settings> & { hideRecruiters?: boolean; onlyRecruiters?: boolean; useReactions?: boolean };
+  const known = Object.fromEntries(KEYS.filter((k) => saved[k] !== undefined).map((k) => [k, saved[k]])) as Partial<Settings>;
+  // Before version 0.3 there were two switches for recruiters, and one to turn off the number of reactions.
+  const recruiters = RECRUITER_CHOICES.find((c) => c === saved.recruiters) ?? (saved.onlyRecruiters ? 'only' : saved.hideRecruiters ? 'hide' : 'all');
+  const minReactions = saved.useReactions === false ? null : saved.minReactions ?? null;
+  // Only the types that still exist, and never none, or nothing would show.
+  const types = Object.fromEntries(TYPE_KEYS.map((k) => [k, saved.types?.[k] ?? true])) as Settings['types'];
+  return { ...DEFAULTS, ...known, recruiters, minReactions, types: TYPE_KEYS.some((k) => types[k]) ? types : DEFAULTS.types };
 }
 
 export const loadSettings = async () => toSettings((await browser.storage.local.get('settings')).settings);

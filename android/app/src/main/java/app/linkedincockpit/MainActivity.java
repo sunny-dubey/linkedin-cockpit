@@ -108,7 +108,7 @@ public final class MainActivity extends Activity {
 
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             // Without this the filter would start too late, so say so instead of showing an unfiltered feed.
-            Toast.makeText(this, "Update Android System WebView in the Play Store, then open LinkedIn Cockpit again.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Update Android System WebView in the Play Store, then open Feed Cockpit again.", Toast.LENGTH_LONG).show();
             finish();
             return;
         }

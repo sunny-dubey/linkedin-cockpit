@@ -1,7 +1,7 @@
 import './style.css';
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { cardId, findCards, findFeed, findMore, findScroller, isFeedPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
+import { cardId, countParts, findCards, findFeed, findMore, findScroller, isFeedPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
 import { createPacer, roomFor } from '../../lib/pacer';
 import {
   COUNT_REQUEST, DEFAULTS, hasAgreed, loadSettings, onAgreed, onSettings, OPEN_REQUEST, sameSettings, shouldShow, suggestChange, type LiveCount,
@@ -25,6 +25,8 @@ const PANEL_POSTS = 60;
 // LinkedIn's "Load more" button: how long to wait for an answer, and how often to try without one.
 const MORE_WAIT_MS = 2_000;
 const MORE_TRIES = 3;
+// LinkedIn usually answers within 3 seconds. After this long, say so.
+const MORE_STUCK_MS = 10_000;
 // Enough posts to tell that a detail is missing for good, and not just now and then.
 const ENOUGH = 10;
 const WARN_NO_POSTS = "Can't find posts on this page, so nothing is being filtered. LinkedIn may have changed its layout.";
@@ -48,6 +50,7 @@ export default defineContentScript({
     let warning: string | undefined; // shown in the panel
     // What each post said when it was first complete. Kept, so a post does not vanish while you read because its likes change.
     const read = new Map<string, ReadPost>();
+    const parts = new Map<string, number>();
     // Whether each post met since the settings last changed shows, in the order they came.
     const met = new Map<string, boolean>();
     let tab: string | undefined; // For you or Network. Each has its own posts
@@ -57,8 +60,10 @@ export default defineContentScript({
     // Only where this presses "Load more". Elsewhere loading is up to LinkedIn.
     const room = roomFor((performance as { memory?: { jsHeapSizeLimit: number } }).memory?.jsHeapSizeLimit);
     let full = false;
+    let searching = false;
     let moreAt = 0;
     let moreTries = 0;
+    let askedAt = 0; // the first press since a post last came
     let tip: { size: number; text: string } | undefined;
     const pacer = createPacer(MAX_HIDDEN_ALONE);
 
@@ -71,14 +76,20 @@ export default defineContentScript({
       if (!ready || !onFeed()) return null;
       if (full) return { kind: 'full', found: shown, checked: met.size };
       if (pacer.paused()) return { kind: 'paused', found: shown, checked: met.size, tip: currentTip() };
-      if (!shown && met.size >= EMPTY_AFTER) return { kind: 'empty', checked: met.size, tip: currentTip() };
-      return missed >= SEARCH_AFTER && Date.now() - lastNew < SEARCH_QUIET_MS ? { kind: 'searching' } : null;
+      const end = findFeed(document)?.getBoundingClientRect().bottom ?? Infinity;
+      if (askedAt && Date.now() - askedAt > MORE_STUCK_MS && end <= innerHeight * 2) return { kind: 'stuck' };
+      // Once it shows, it stays until posts stop coming or fill the screen, and does not blink at each post that fits.
+      const coming = Date.now() - Math.max(lastNew, askedAt) < (askedAt ? MORE_STUCK_MS : SEARCH_QUIET_MS);
+      searching = coming && (missed >= SEARCH_AFTER || (searching && end <= innerHeight * 2));
+      if (searching) return { kind: 'searching', found: shown, checked: met.size };
+      return !shown && met.size >= EMPTY_AFTER ? { kind: 'empty', checked: met.size, tip: currentTip() } : null;
     };
 
     /** Counts from nothing, and searches again if the search was paused. */
     const startOver = () => {
       met.clear();
-      shown = missed = moreTries = 0;
+      shown = missed = moreTries = askedAt = 0;
+      searching = false;
       tip = undefined;
       pacer.reset();
     };
@@ -103,6 +114,13 @@ export default defineContentScript({
         if (!post) {
           post = readCard(card);
           if (post.complete) read.set(id, post);
+          parts.set(id, countParts(card));
+        } else if (post.types.every((t) => t === 'text' || t === 'link') && countParts(card) !== parts.get(id)) {
+          // Its picture or document came later than its words. Only what is attached is read again, not the changing counts.
+          const { reactions, ageHours } = post;
+          post = { ...readCard(card), reactions, ageHours };
+          read.set(id, post);
+          parts.set(id, countParts(card));
         }
         const fits = (!!me && post.author === me) || shouldShow(post, settings);
         const how = fits ? null : pacer.place(id);
@@ -114,7 +132,7 @@ export default defineContentScript({
         if (before === undefined) {
           missed = fits ? 0 : missed + 1;
           lastNew = Date.now();
-          moreAt = moreTries = 0;
+          moreAt = moreTries = askedAt = 0;
         }
         if (before !== fits) {
           shown += Number(fits) - Number(before ?? false);
@@ -143,6 +161,7 @@ export default defineContentScript({
       const button = findMore(document);
       if (!button || !near(button)) return;
       moreAt = Date.now();
+      askedAt ||= moreAt;
       moreTries++;
       button.click();
     };
@@ -182,12 +201,12 @@ export default defineContentScript({
     ctx.setInterval(() => {
       if (!ready || document.hidden) return;
       const posts = [...read.values()].filter((p) => !p.isAd && !p.isSuggestion).slice(-30);
-      const people = posts.filter((p) => p.who !== 'page');
+      const people = posts.filter((p) => p.author?.startsWith('/in/'));
       const lacks = (some: ReadPost[], key: keyof ReadPost) => some.length >= ENOUGH && some.filter((p) => p[key] === undefined).length > some.length * 0.8;
       const problem = !onFeed() ? undefined
         : !findCards(document).length ? WARN_NO_POSTS
-        : (settings.hideRecruiters || settings.useHeadline) && lacks(people, 'headline') ? missing('headlines')
-        : settings.useReactions && lacks(posts, 'reactions') ? missing('reactions')
+        : (settings.recruiters !== 'all' || settings.useHeadline) && lacks(people, 'headline') ? missing('headlines')
+        : settings.minReactions !== null && lacks(posts, 'reactions') ? missing('reactions')
         : settings.maxAgeHours !== null && lacks(posts, 'ageHours') ? missing('how old posts are')
         : undefined;
       badChecks = problem ? badChecks + 1 : 0;
