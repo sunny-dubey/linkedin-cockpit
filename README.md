@@ -6,18 +6,17 @@ Your LinkedIn feed, your rules. A Chrome extension and an Android app that hide 
 
 | Filter | What it does |
 |---|---|
-| Hide ads | Promoted posts. On from the start. |
-| Hide people to follow | "Recommended for you" boxes. On from the start. |
-| Hide recruiters | Authors whose headline says recruiter, talent acquisition, staffing, HR and similar |
-| Show only recruiters | The opposite: only posts from those people. Turning on one turns off the other |
-| Show only hiring posts | Posts that offer a job, whoever wrote them: "we're hiring", "send your resume", the lines of a job ad, or an attached job. English only |
+| Hide ads and suggestions | Promoted posts and "Recommended for you" boxes. On from the start |
 | Hide network activity | Posts you only see because someone liked, commented on or follows something |
-| Headline | Words to hide, or words that must be there |
-| Words in the post | The same, for the text of the post |
-| Post types | Text only, images, videos, documents, links, articles, jobs, events, polls, reposts |
-| Posts from | Connections, following, 2nd degree, 3rd degree and beyond, company pages |
-| Reactions, comments | A minimum, a maximum or both |
+| Show only hiring posts | Posts that offer a job, whoever wrote them: "we're hiring", "send your resume", the lines of a job ad, or an attached job. English only |
+| Recruiters | Everyone, hide or only: people whose headline says recruiter, talent acquisition, staffing, HR and similar |
 | Date posted | Past 24 hours, 3 days or week |
+| Words in the post | Words to hide, or words that must be there |
+| Reactions | At least 10, 50, 100 or 500 |
+| More filters: headline | The same as words, for what people say they do |
+| More filters: post types | Text only, images, videos, documents, links and articles, attached jobs, reposts |
+
+A repost counts as from both the person who shared it and the person who wrote it. The same post with the same filters always gets the same answer.
 
 Your own posts always show. So does a post whose details can't be read.
 
@@ -35,6 +34,10 @@ Your own posts always show. So does a post whose details can't be read.
 - Ads are recognised in several languages. "Reposted this" is only recognised in English.
 - In the Android app and in narrow windows, LinkedIn ends the feed with a "Load more" button. This presses it for you as you get near, and asks for a refresh before the phone runs out of memory (about 55 posts with 2 GB, a few hundred with 8 GB). The app also hides the news and games boxes, which would sit below the feed.
 
+## Privacy
+
+Nothing leaves your device. See the [privacy policy](PRIVACY.md).
+
 ## How it works
 
 LinkedIn sends its feed as 2 to 3 MB batches of screen layout, about five posts at a time, whenever the end of the list comes near. So instead of reading the network, a content script reads each post as it lands on the page and hides it before it is drawn. The Android app shows LinkedIn's full site in a WebView and runs the same script.
@@ -46,6 +49,7 @@ npm install
 npm run dev               # Chrome, reloading as you save
 npm run check             # types, lint, unit tests
 npm run test:e2e          # the extension, on a made-up feed
+npm run store             # pictures for the Chrome Web Store, in store/pictures
 npm run android:release   # the APK, in android/app/build/outputs/apk/release/
 npm run android:check     # the debug app on a connected phone or emulator, on a made-up feed
 ```

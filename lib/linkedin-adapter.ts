@@ -6,7 +6,7 @@
  * random, so posts are found by `componentkey`, icon names and link addresses. A post's lines always come in this order:
  *   why it is here ("Asha likes this") · name · "• 2nd" · headline · "5h •" or "Promoted" · the text
  */
-import type { PostFacts, PostType, Who } from './settings';
+import type { PostFacts, PostType } from './settings';
 
 /** The For you tab and the Network tab. style.css names them too. */
 const FEED = ':is([data-testid="mainFeed"], [data-testid="NetworkFeedListCollection"])';
@@ -67,25 +67,19 @@ export function readAge(line: string): number | undefined {
   return match ? Number(match[1]) * HOURS[match[2]!]! : undefined;
 }
 
-function readWho(author: string, degree: string): Who | undefined {
-  if (!author.startsWith('/in/')) return 'page';
-  if (!/^[•·]/.test(degree)) return undefined;
-  const digit = degree.match(/[123]/)?.[0];
-  if (digit) return digit === '1' ? 'first' : digit === '2' ? 'second' : 'third';
-  return 'following';
-}
-
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const isOutside = (a: Element) => {
   const to = path(a);
   return !!to && /^https?:$/.test(to.protocol) && (!/(^|\.)linkedin\.com$/.test(to.hostname) || to.pathname.startsWith('/safety/go'));
 };
 
+/** The words of the post inside a repost, which link to it. */
+const findOriginal = (card: Element, after: Element) =>
+  [...card.querySelectorAll('a[href*="/feed/update/"]')].find((a) => follows(after, a) && !a.closest(COMMENTS) && a.querySelector(`p, ${TEXT}`));
+
 /** What is in a post, looking only below its author and above its comments. */
 function readTypes(card: Element, after: Element): PostType[] {
   const all = (selector: string) => [...card.querySelectorAll(selector)].filter((el) => follows(after, el) && !el.closest(COMMENTS));
-  // A post about another post is a repost, whatever the other one has.
-  if (all('a[href*="/feed/update/"]').some((a) => a.querySelector(`p, ${TEXT}`))) return ['repost'];
   const outsideText = all('a[href]').filter((a) => !a.closest(TEXT));
   const goes = (part: string) => outsideText.some((a) => path(a)?.pathname.startsWith(part));
   const pictures = all('img[src]').map((img) => ({ img, src: img.getAttribute('src')! }));
@@ -93,12 +87,10 @@ function readTypes(card: Element, after: Element): PostType[] {
   if (pictures.some(({ src }) => /document-(images|cover)/.test(src))) types.push('document');
   if (all('video, svg[id^="play-fill"]').length || pictures.some(({ src }) => /videocover/.test(src))) types.push('video');
   if (goes('/jobs/')) types.push('job');
-  if (goes('/events/')) types.push('event');
-  if (goes('/pulse/') || goes('/newsletters/') || pictures.some(({ src }) => /article-cover|series-logo/.test(src))) types.push('article');
-  if (all('input[type="radio"], [role="radio"]').length) types.push('poll');
+  const pages = goes('/events/') || goes('/pulse/') || goes('/newsletters/') || pictures.some(({ src }) => /article-cover|series-logo/.test(src));
   // A link in the words of a post counts only when nothing is attached. Otherwise a video with one would stay when you turn videos off.
   const linked = all('a[href]').filter(isOutside);
-  if (linked.some((a) => !a.closest(TEXT))) types.push('link');
+  if (pages || linked.some((a) => !a.closest(TEXT))) types.push('link');
   const inCard = (img: Element) => {
     const link = img.closest('a[href]');
     return !!link && isOutside(link);
@@ -111,18 +103,17 @@ function readTypes(card: Element, after: Element): PostType[] {
 const hasJob = (card: Element, after: Element) =>
   [...card.querySelectorAll('a[href*="/jobs/"]')].some((a) => follows(after, a) && !a.closest(COMMENTS) && path(a)?.pathname.startsWith('/jobs/'));
 
-/** The number beside each icon under a post. undefined when the row of buttons is not there. */
-function readBar(card: Element): Pick<PostFacts, 'reactions' | 'comments'> | undefined {
+/** The number of reactions under a post. undefined when the row of buttons is not there. */
+function readBar(card: Element): Pick<PostFacts, 'reactions'> | undefined {
   const buttonWith = (icon: string) => [...card.querySelectorAll(icon)].find((el) => !el.closest(COMMENTS) && el.closest('button'))?.closest('button');
-  const comment = buttonWith(COMMENT_ICON);
-  const button = comment ?? buttonWith(REPOST_ICON);
+  const button = buttonWith(COMMENT_ICON) ?? buttonWith(REPOST_ICON);
   if (!button) return undefined;
   // The reaction button comes right before, sometimes in a box of its own.
   let el: Element | null = button;
   while (el && el !== card && !el.previousElementSibling) el = el.parentElement;
   const before = el && el !== card ? el.previousElementSibling : null;
   const reaction = before?.matches('button') ? before : before?.querySelector('button');
-  return { comments: comment ? readCount(comment.textContent ?? '') : undefined, reactions: reaction ? readCount(reaction.textContent ?? '') : undefined };
+  return { reactions: reaction ? readCount(reaction.textContent ?? '') : undefined };
 }
 
 /** The text of a post without its "… more" button. LinkedIn puts all of the text on the page, also the part you do not see yet. */
@@ -141,6 +132,22 @@ export interface ReadPost extends PostFacts {
   complete: boolean;
 }
 
+type Line = { el: Element; text: string };
+const isText = ({ el }: Line) => el.matches(TEXT) || !!el.querySelector(TEXT) || !!el.closest(TEXT);
+
+/** The headline of who wrote the post inside a repost. Its lines come in the same order as those of the post around it. */
+function readOriginalHeadline(lines: Line[], after: Element, words: Element): string | undefined {
+  const inside = lines.filter((l) => l.text && !isText(l) && follows(after, l.el) && follows(l.el, words));
+  const nameAt = inside.findIndex(({ el }) => authorOf(el));
+  if (nameAt < 0 || !authorOf(inside[nameAt]!.el)!.startsWith('/in/')) return undefined;
+  const under = inside.slice(nameAt + 1);
+  const ageAt = under.findIndex((l) => readAge(l.text) !== undefined);
+  return under.find((l, i) => (ageAt < 0 || i < ageAt) && !authorOf(l.el))?.text;
+}
+
+/** How much is attached to a post. It can come later than the words. */
+export const countParts = (card: Element) => card.querySelectorAll('img[src], video, svg[id^="play-fill"], a[href]').length;
+
 export function readCard(card: Element): ReadPost {
   const lines = [...card.querySelectorAll('p')].filter((p) => !p.closest(COMMENTS)).map((el) => ({ el, text: clean(el.textContent) }));
   const bar = readBar(card);
@@ -154,23 +161,25 @@ export function readCard(card: Element): ReadPost {
   const why = lines.slice(0, nameAt).map((l) => l.text).filter(Boolean).join(' ');
   // From the name to the text of the post.
   const head = lines.slice(nameAt + 1);
-  const end = head.findIndex(({ el }) => el.matches(TEXT) || !!el.querySelector(TEXT) || !!el.closest(TEXT));
+  const end = head.findIndex(isText);
   const under = (end < 0 ? head.slice(0, 5) : head.slice(0, end)).filter((l) => l.text);
   const ageAt = under.findIndex((l) => readAge(l.text) !== undefined);
   // An ad says so where other posts have their age. "Promoted to Staff Engineer" is a headline.
   const promoted = ageAt < 0 && under.some((l) => PROMOTED.test(l.text));
   const degree = under.find(({ el }) => authorOf(el) === author)?.text ?? '';
-  const who = readWho(author, degree);
-  const headline = who === 'page' ? undefined
+  const headline = !author.startsWith('/in/') ? undefined
     : under.find((l, i) => l.text !== degree && (ageAt < 0 ? !PROMOTED.test(l.text) : i < ageAt) && !authorOf(l.el))?.text;
   const last = (ageAt >= 0 ? under[ageAt] : under.at(-1))?.el ?? lines[nameAt]!.el;
   const reposted = /\brepost/i.test(why);
+  const original = findOriginal(card, last);
   return {
-    ...nothing, ...bar, author, who, headline,
+    ...nothing, ...bar, author, headline,
+    originalHeadline: original && readOriginalHeadline(lines, last, original),
     isSuggestion: false,
     isAd: nothing.isAd || promoted,
     isActivity: !!why && !reposted,
-    types: reposted ? ['repost'] : readTypes(card, last),
+    // Whatever the post inside it has.
+    types: reposted || original ? ['repost'] : readTypes(card, last),
     hasJob: hasJob(card, last),
     ageHours: ageAt >= 0 ? readAge(under[ageAt]!.text) : undefined,
   };

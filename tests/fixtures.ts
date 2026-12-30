@@ -33,6 +33,8 @@ export const LINK = `<a href="https://example.com/a">${media('image-shrink_1280'
 export const ARTICLE = `<a href="/pulse/long-read">${media('article-cover_image-shrink_600_2000')}<p>Long read</p></a>`;
 export const JOB = '<a href="/jobs/view/1/"><p>Backend Engineer</p></a>';
 export const EVENT = '<a href="/events/7/"><p>Meetup</p></a>';
+/** As LinkedIn draws it: the author, headline and age of the post inside, and then its words as a link to it. */
+export const repostBy = (headline: string, page = false) => `<a href="/${page ? 'company' : 'in'}/third/"><p>Third Person</p></a><a href="/${page ? 'company' : 'in'}/third/"><p>${page ? '' : '• 2nd'}</p></a><p>${headline}</p><p>8h • </p><a href="/feed/update/urn:li:share:1/"><p><span data-testid="expandable-text-box">The first post</span></p></a>`;
 export const REPOST = '<a href="/in/third/"><p>Third Person</p><p> • 2nd</p></a><p>Writer</p><p>8h • </p><a href="/feed/update/urn:li:ugcPost:1/"><p>The first post</p></a>';
 
 /** Scrolls inside `main` and loads more when its end comes near, like LinkedIn. */
