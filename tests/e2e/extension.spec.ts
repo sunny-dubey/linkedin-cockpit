@@ -65,6 +65,8 @@ test('hides ads and suggestions from the start, and never draws them', async () 
 test('filters by headline, activity, person and age', async () => {
   await start({ hideRecruiters: true });
   await expect.poll(visible).toEqual(without('rec')); // your own post stays, and a comment does not count
+  await set({ onlyRecruiters: true });
+  await expect.poll(visible).toEqual(['rec', 'me']);
   await set({ hideActivity: true });
   await expect.poll(visible).toEqual(without('act'));
   await set({ who: { third: false, page: false } });
@@ -187,6 +189,55 @@ test('presses Load more in a narrow window, and stops when nothing fits', async 
   expect(await page.locator('[data-linkedin-cockpit-hidden=space]').count()).toBe(0);
 });
 
+test('nothing changes under you while you scroll', async () => {
+  const some = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `s${b}-${i}`, name: 'N', text: 'x', headline: (b + i) % 3 ? 'Engineer' : 'Technical Recruiter', reactions: String(20 + ((b * 7 + i * 13) % 60)) }));
+  const fits = Array.from({ length: 16 }, (_, b) => some(b)).flat().filter((p) => p.headline !== 'Engineer' && Number(p.reactions) >= 50).map((p) => p.id);
+  expect(fits.length).toBeGreaterThan(5);
+  const run = async () => {
+    html = feedPage(some(0), Array.from({ length: 15 }, (_, b) => some(b + 1)));
+    await start({ onlyRecruiters: true, useReactions: true, minReactions: 50 });
+    await page.evaluate(() => {
+      const w = window as any;
+      // Likes keep changing on every post, as they do on LinkedIn, and LinkedIn draws posts again.
+      w.tick = setInterval(() => {
+        for (const span of document.querySelectorAll('[aria-label^=Reaction] span')) span.textContent = span.textContent === '1' ? '900' : '1';
+      }, 50);
+    });
+    for (let i = 0; i < 40; i++) {
+      await page.evaluate((up) => document.querySelector('main')!.scrollBy(0, up ? -500 : 700), i % 4 === 3);
+      await page.waitForTimeout(40);
+    }
+    await page.evaluate(() => {
+      const main = document.querySelector('main')!;
+      for (const row of document.querySelectorAll('[data-lazy-mount-id^=ms]')) row.innerHTML = row.innerHTML.replace(/ data-linkedin-cockpit-hidden="\w+"/g, '');
+      main.scrollTop = 0;
+    });
+    await page.waitForTimeout(200);
+    const seen = await page.evaluate(() => [...(window as any).seen].map((id: string) => id.slice(1)));
+    return { shown: await visible(), seen };
+  };
+  const first = await run();
+  expect(first.shown).toEqual(fits);
+  expect([...first.seen].sort()).toEqual([...fits].sort()); // no other post was ever drawn, not for one frame
+  const second = await run();
+  expect(second.shown).toEqual(first.shown);
+});
+
+test('says so when LinkedIn stops sending posts, and goes on when it is back', async () => {
+  const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x' }));
+  html = feedPage(batch(0), [batch(1), batch(2)], true);
+  await start();
+  await page.evaluate(() => { (window as any).silent = true; const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(box).toHaveAttribute('data-kind', 'stuck', { timeout: 14_000 });
+  await expect(box.getByRole('button', { name: 'Refresh feed' })).toBeVisible();
+  await page.evaluate(() => { (window as any).silent = false; });
+  await page.mouse.move(300, 300);
+  await page.mouse.wheel(0, 50);
+  await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(0);
+  await expect(box).toBeHidden();
+});
+
 test('filters the Network tab too', async () => {
   html = feedPage([{ id: 'a', name: 'A', text: 'x' }, { id: 'ad', name: 'Brand', text: 'Buy', page: true, promoted: 'Promoted' }]).replace(/data-testid="mainFeed"/, 'data-testid="NetworkFeedListCollection"');
   await start();
@@ -232,7 +283,8 @@ test('says why the feed is empty, and opens the panel from there', async () => {
   html = feedPage(Array.from({ length: 30 }, (_, i): FakePost => ({ id: `t${i}`, name: 'N', text: 'x' })));
   await start({ types: { text: false } });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
-  await expect(box).toContainText('None of 30 posts fit your filters');
+  await expect(box).toContainText('30 checked, 0 found');
+  await expect(box).toContainText('None of 30 posts fit your filters', { timeout: 8_000 }); // once no more come
   await expect(box).toContainText('Try turning on more post types.');
   await (await worker()).evaluate(() => { const c = (globalThis as any).chrome; const open = c.sidePanel.open.bind(c.sidePanel); (globalThis as any).opened = 'no'; c.sidePanel.open = (o: object) => open(o).then(() => { (globalThis as any).opened = 'yes'; }, (e: Error) => { (globalThis as any).opened = e.message; }); });
   await box.getByRole('button', { name: 'Edit filters' }).click();
@@ -254,7 +306,11 @@ test('the panel changes the feed', async () => {
   const errors: string[] = [];
   panel.on('pageerror', (e) => errors.push(e.message));
   await panel.goto(`chrome-extension://${id}/sidepanel.html`);
+  // One turns off the other, or nothing would show.
+  await panel.getByRole('switch', { name: 'Show only recruiters' }).check();
+  await expect.poll(visible).toEqual(['rec', 'me']);
   await panel.getByRole('switch', { name: 'Hide recruiters' }).check();
+  await expect(panel.getByRole('switch', { name: 'Show only recruiters' })).not.toBeChecked();
   await panel.getByRole('button', { name: 'Videos' }).click();
   await panel.getByRole('switch', { name: 'Filter by headline' }).check();
   await panel.getByLabel('Hide if it has').fill('ceo, poet');

@@ -44,7 +44,7 @@ export const feedPage = (first: FakePost[], more: FakePost[][] = [], button = fa
 ${first.map(card).join('')}${button ? '<div id="end"><button type="button" onclick="load()">Load more</button></div>' : '<div id="end" style="height:1px"></div>'}</div></section></main>
 <script>
 window.loads=0; const more=${JSON.stringify(more.map((batch) => batch.map(card).join('')))}; const end=document.getElementById('end');
-function load(){if(!more.length)return;loads++;const t=document.createElement('template');t.innerHTML=more.shift();end.before(t.content)}
+window.silent=false; function load(){if(!more.length||silent)return;loads++;const t=document.createElement('template');t.innerHTML=more.shift();end.before(t.content)}
 ${button ? '' : 'setInterval(()=>{ if(end.getBoundingClientRect().top<innerHeight*2)load() },60);'}
 // Notes any post that should stay hidden but is drawn, frame by frame.
 window.seen=new Set(); (function look(){for(const c of document.querySelectorAll('.card'))if(c.checkVisibility({visibilityProperty:true}))seen.add(c.id);requestAnimationFrame(look)})();

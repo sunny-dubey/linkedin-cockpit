@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 vi.mock('wxt/browser', () => ({ browser: {} }));
 import { isFeedPath, readAge, readCount } from '../../lib/linkedin-adapter';
 import { createPacer, roomFor } from '../../lib/pacer';
-import { DEFAULTS, hasAny, isRecruiter, parseCount, shouldShow, suggestChange, toSettings, type PostFacts, type Settings } from '../../lib/settings';
+import { DEFAULTS, hasAny, isRecruiter, parseCount, shouldShow, suggestChange, toSettings, TYPE_KEYS, WHO_KEYS, type PostFacts, type Settings } from '../../lib/settings';
 
 const post = (p: Partial<PostFacts> = {}): PostFacts => ({
   isAd: false, isSuggestion: false, isActivity: false, headline: 'Software Engineer', who: 'second', text: 'Hello', types: ['text'], reactions: 10, comments: 2, ageHours: 5, ...p,
@@ -40,6 +40,14 @@ describe('shouldShow', () => {
     expect(shows({}, { useHeadline: true, headlineOnly: 'engineer' })).toBe(true);
     expect(shows({ headline: 'Poet' }, { useHeadline: true, headlineOnly: 'engineer' })).toBe(false);
     expect(shows({ headline: 'Poet' }, { useHeadline: false, headlineOnly: 'engineer' })).toBe(true);
+  });
+  test('only recruiters', () => {
+    const s = { onlyRecruiters: true };
+    expect(shows({ headline: 'Technical Recruiter' }, s)).toBe(true);
+    expect(shows({ headline: 'Software Engineer' }, s)).toBe(false);
+    expect(shows({ headline: undefined, who: 'page' }, s)).toBe(false);
+    expect(shows({ headline: 'Recruiter', reactions: 3 }, { ...s, useReactions: true, minReactions: 10 })).toBe(false);
+    expect(suggestChange([post(), post()], { ...DEFAULTS, ...s })).toMatch(/only recruiters/);
   });
   test('types mix: any one that is on is enough', () => {
     const types = { ...DEFAULTS.types, image: false };
@@ -79,6 +87,30 @@ test('the pacer stops a search nobody is watching', () => {
   expect(pacer.paused()).toBe(true);
   pacer.reset();
   expect(pacer.place('e')).toBe('gone');
+});
+
+describe('deterministic', () => {
+  // The same made-up posts and settings on every run.
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)]!;
+  const posts = Array.from({ length: 300 }, () => post({
+    isAd: random() < 0.1, isSuggestion: random() < 0.05, isActivity: random() < 0.4, headline: pick([undefined, 'Recruiter', 'Engineer', 'HR Lead', 'CEO']), who: pick([undefined, ...WHO_KEYS]),
+    text: pick(['', 'We are hiring', 'Python tips']), types: [pick(TYPE_KEYS)], reactions: pick([undefined, 0, 9, 50, 5000]), comments: pick([undefined, 0, 3]), ageHours: pick([undefined, 1, 30, 200]),
+  }));
+  const all = Array.from({ length: 80 }, (): Settings => ({
+    ...DEFAULTS, hideAds: random() < 0.5, hideRecruiters: random() < 0.3, onlyRecruiters: random() < 0.2, hideActivity: random() < 0.3, useHeadline: random() < 0.3, headlineHide: pick(['', 'ceo', 'engineer*']),
+    useWords: random() < 0.3, wordsOnly: pick(['', 'python', 'hiring']), types: { ...DEFAULTS.types, [pick(TYPE_KEYS)]: false }, who: { ...DEFAULTS.who, [pick(WHO_KEYS)]: false }, useReactions: random() < 0.4, minReactions: pick([null, 9, 50]), maxAgeHours: pick([null, 24]),
+  }));
+  test('the answer depends only on the post and the settings, not on order or repetition', () => {
+    const answers = all.map((s) => posts.map((p) => shouldShow(p, s)));
+    expect(answers.flat().filter(Boolean).length).toBeGreaterThan(500);
+    const backwards = [...all].reverse().map((s) => [...posts].reverse().map((p) => shouldShow(p, s)).reverse()).reverse();
+    expect(backwards).toEqual(answers);
+  });
+  test('turning on one more filter never brings a post back', () => {
+    for (const s of all) for (const p of posts) if (!shouldShow(p, s)) expect(shouldShow(p, { ...s, hideAds: true, hideActivity: true, hideRecruiters: true, maxAgeHours: 1 })).toBe(false);
+  });
 });
 
 describe('filter edge cases', () => {

@@ -39,6 +39,8 @@ export interface Settings {
   hideSuggestions: boolean;
   hideActivity: boolean;
   hideRecruiters: boolean;
+  /** The panel never turns this on together with hideRecruiters, or nothing would show. */
+  onlyRecruiters: boolean;
   /** A filter that is off keeps its words or numbers but hides nothing. */
   useHeadline: boolean;
   headlineHide: string;
@@ -60,7 +62,7 @@ export interface Settings {
 const allOn = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, true])) as Record<K, boolean>;
 
 export const DEFAULTS: Settings = {
-  hideAds: true, hideSuggestions: true, hideActivity: false, hideRecruiters: false,
+  hideAds: true, hideSuggestions: true, hideActivity: false, hideRecruiters: false, onlyRecruiters: false,
   useHeadline: false, headlineHide: '', headlineOnly: '',
   useWords: false, wordsHide: '', wordsOnly: '',
   types: allOn(TYPE_KEYS), who: allOn(WHO_KEYS),
@@ -126,6 +128,7 @@ function within(n: number | undefined, min: number | null, max: number | null) {
 /** Each reason to hide a post, with what to say when it hides too much. */
 const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = [
   { tip: 'Try turning off Hide recruiters.', hides: (p, s) => s.hideRecruiters && !!p.headline && isRecruiter(p.headline) },
+  { tip: 'Try turning off Show only recruiters.', hides: (p, s) => s.onlyRecruiters && !isRecruiter(p.headline ?? '') },
   { tip: 'Try fewer words to hide in headlines.', hides: (p, s) => s.useHeadline && !!p.headline && hasAny(p.headline, s.headlineHide) },
   {
     tip: 'Try more words to look for in headlines.',

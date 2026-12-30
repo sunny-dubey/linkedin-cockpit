@@ -1,7 +1,8 @@
 import { findFeed } from '../../lib/linkedin-adapter';
 
 export type Notice =
-  | { kind: 'searching' }
+  | { kind: 'searching'; found: number; checked: number }
+  | { kind: 'stuck' }
   | { kind: 'empty'; checked: number; tip: string }
   | { kind: 'full'; found: number; checked: number }
   | { kind: 'paused'; found: number; checked: number; tip: string };
@@ -35,8 +36,9 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 const n = (value: number) => value.toLocaleString('en-US');
 /** What happened, and what to do about it. */
 export function say(notice: Notice): [string, string] {
-  if (notice.kind === 'searching') return ['Looking for posts that fit…', ''];
-  if (notice.kind === 'full') return [`${n(notice.found)} of ${n(notice.checked)} posts shown`, 'Refresh for more. Loading them all at once would slow LinkedIn down.'];
+  if (notice.kind === 'searching') return ['Looking for posts that fit…', `${n(notice.checked)} checked, ${n(notice.found)} found`];
+  if (notice.kind === 'stuck') return ["LinkedIn isn't sending more posts", 'Check your internet connection, or refresh the feed.'];
+  if (notice.kind === 'full') return [`${n(notice.found)} of ${n(notice.checked)} posts shown`, 'LinkedIn runs out of memory if more load at once. Refreshing starts again from the top, so many posts will be the same.'];
   const found = notice.kind === 'paused' ? notice.found : 0;
   return [`${found ? n(found) : 'None'} of ${n(notice.checked)} posts ${found === 1 ? 'fits' : 'fit'} your filters`, notice.tip];
 }
@@ -91,8 +93,9 @@ export function createNotice(onMore: () => void, onEdit?: () => void) {
       box.style.left = feed?.width ? `${Math.round(feed.left + feed.width / 2)}px` : '';
       spin.hidden = notice.kind !== 'searching';
       more.hidden = notice.kind !== 'paused';
-      refresh.hidden = notice.kind !== 'full';
-      if (edit) edit.hidden = notice.kind === 'full';
+      const restart = notice.kind === 'full' || notice.kind === 'stuck';
+      refresh.hidden = !restart;
+      if (edit) edit.hidden = restart;
       actions.hidden = notice.kind === 'searching' || [...actions.children].every((el) => (el as HTMLElement).hidden);
     },
     remove: () => host.remove(),
