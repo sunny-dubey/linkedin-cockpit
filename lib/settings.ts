@@ -84,35 +84,44 @@ export type Filter = (typeof FILTERS)[number];
 /** Splits "recruiter, talent acquisition" into its parts. */
 export const wordList = (text: string) => text.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
 
+/** Bold or wide letters from other alphabets, common in headlines, become plain ones. So do curly quotes. */
+const plain = (text: string) => text.normalize('NFKC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+
 const matchers = new Map<string, RegExp | null>();
 /** Finds any of the words, whole and in any case, also as a plural. "recruit*" finds every word that starts that way. */
 function matcher(words: string): RegExp | null {
   const known = matchers.get(words);
   if (known !== undefined) return known;
-  const parts = wordList(words).map((word) => {
+  const parts = wordList(plain(words)).map((word) => {
     const open = word.endsWith('*');
     const body = word.replace(/\*+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-    return body && body + (open ? '' : 's?(?![\\p{L}\\p{N}])');
+    return body && body + (open ? '' : 's?(?![\\p{L}\\p{M}\\p{N}])');
   }).filter(Boolean);
-  const found = parts.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.join('|')})`, 'iu') : null;
+  const found = parts.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${parts.join('|')})`, 'iu') : null;
   if (matchers.size > 50) matchers.clear();
   matchers.set(words, found);
   return found;
 }
-export const hasAny = (text: string, words: string) => matcher(words)?.test(text) ?? false;
+export const hasAny = (text: string, words: string) => matcher(words)?.test(plain(text)) ?? false;
 
 const RECRUITER_WORDS = 'recruiter, recruiting, recruitment, talent acquisition, talent partner, talent sourcer, talent scout, talent specialist, talent advisor, talent lead, talent consultant, head of talent, tech hiring, technical hiring, IT hiring, leadership hiring, product hiring for, technical sourcer, sourcing specialist, headhunter, head hunter, staffing, human resource, people partner, HRBP';
 /** "Talent at Acme" or "Talent | Acme": the job itself, unlike "Talent for design". */
 const TALENT_JOB = /(?:^|[|•·,&–-])\s*talent\s*(?:at\s|[@|•·,&–-]|$)/i;
 /** Whether a headline is a recruiter's. "HR" and "TA" count only in capitals, as "hr" is also short for hour. */
-export const isRecruiter = (headline: string) =>
-  hasAny(headline, RECRUITER_WORDS) || TALENT_JOB.test(headline) || /(?<![\p{L}\p{N}])(HR|TA)(?![\p{L}\p{N}])/u.test(headline);
+export function isRecruiter(headline: string) {
+  const text = plain(headline);
+  return hasAny(text, RECRUITER_WORDS) || TALENT_JOB.test(text) || /(?<![\p{L}\p{N}])(HR|TA)(?![\p{L}\p{N}])/u.test(text);
+}
 
 // ---- Deciding ----
 
 /** A count or age we could not read passes: a post is only hidden for something we know about it. */
-const within = (n: number | undefined, min: number | null, max: number | null) =>
-  n === undefined || ((min === null || n >= min) && (max === null || n <= max));
+function within(n: number | undefined, min: number | null, max: number | null) {
+  if (n === undefined) return true;
+  // "500 to 100" means the same as "100 to 500". Otherwise nothing would show, also while you are still typing.
+  if (min !== null && max !== null && min > max) [min, max] = [max, min];
+  return (min === null || n >= min) && (max === null || n <= max);
+}
 
 /** Each reason to hide a post, with what to say when it hides too much. */
 const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = [

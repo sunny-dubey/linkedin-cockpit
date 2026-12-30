@@ -4,6 +4,12 @@
   "description": "A control panel for your LinkedIn feed. Hide ads, recruiters and post types you do not want.",
   "license": "MIT",
   "author": "Sunny Dubey",
+  "homepage": "https://github.com/sunny-dubey/linkedin-cockpit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sunny-dubey/linkedin-cockpit.git"
+  },
+  "bugs": "https://github.com/sunny-dubey/linkedin-cockpit/issues",
   "engines": {
     "node": ">=22.12"
   },

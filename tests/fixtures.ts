@@ -3,6 +3,8 @@ export interface FakePost {
   id: string; name: string; text: string;
   degree?: string; headline?: string; page?: boolean; why?: string; age?: string; promoted?: string;
   reactions?: string; comments?: string; body?: string; comment?: string; suggestion?: boolean;
+  /** Comments are turned off, so there is no button for them. */
+  noComments?: boolean;
 }
 const Z = '\u200b';
 export function card(p: FakePost): string {
@@ -19,7 +21,7 @@ ${p.why ? `<div><a href="/in/friend/"><figure></figure></a><p><a href="/in/frien
 <p><span data-testid="expandable-text-box">${p.text}<button data-testid="expandable-text-button">… more</button></span></p>
 ${p.body ?? ''}
 <div class="bar"><div><button aria-label="Reaction button state: no reaction"><svg id="thumbs-up-outline-feed-compact"></svg><span>${p.reactions ?? Z}</span></button><button aria-label="Open reactions menu"></button></div>
-<button aria-label="Comment"><svg id="comment-outline-feed-compact"></svg><span>${p.comments ?? Z}</span></button><button aria-label="Repost"><svg id="arrows-swap-outline-feed-compact"></svg><span>${Z}</span></button></div>
+${p.noComments ? '' : `<button aria-label="Comment"><svg id="comment-outline-feed-compact"></svg><span>${p.comments ?? Z}</span></button>`}<button aria-label="Repost"><svg id="arrows-swap-outline-feed-compact"></svg><span>${Z}</span></button></div>
 ${p.comment ? `<div data-testid="x-commentList${p.id}"><a href="/in/other/"><p>Other Person</p></a><p>${p.comment}</p><a href="https://example.com/z">z</a><img src="https://media.licdn.com/dms/image/v2/A/feedshare-shrink_800/0"></div>` : ''}`);
 }
 const media = (kind: string) => `<img alt="" src="https://media.licdn.com/dms/image/v2/A/${kind}/0">`;

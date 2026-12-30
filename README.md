@@ -49,3 +49,5 @@ npm run android:check     # the debug app on a connected phone or emulator, on a
 ```
 
 The APK is signed with the key in `~/.android/linkedin-cockpit/` if there is one, and otherwise with this computer's debug key.
+
+GitHub runs the checks on every pull request and on `main`. To release, raise the version in `package.json`, then push a tag such as `v0.2.1`: GitHub tests it, builds both files and publishes them. It needs the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`.

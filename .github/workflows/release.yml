@@ -1,0 +1,46 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.9.4' }
+      - name: Check that the tag matches the version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-traces, path: test-results, if-no-files-found: ignore, retention-days: 7 }
+      - run: npm run zip
+      - name: Add the Android signing key
+        run: |
+          test -n "$KEYSTORE" && test -n "$PASSWORD"
+          umask 077
+          mkdir -p ~/.android/linkedin-cockpit
+          cd ~/.android/linkedin-cockpit
+          printf '%s' "$KEYSTORE" | base64 -d > release.p12
+          printf 'storeFile=release.p12\nkeyAlias=linkedin-cockpit\npassword=%s\n' "$PASSWORD" > signing.properties
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - run: npm run android:release
+      - run: cp android/app/build/outputs/apk/release/app-release.apk ".output/linkedin-cockpit-${GITHUB_REF_NAME#v}-android.apk"
+      - run: gh release create "$GITHUB_REF_NAME" .output/*-chrome.zip .output/*-android.apk --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

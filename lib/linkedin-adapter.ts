@@ -14,6 +14,8 @@ export const CARD = `${FEED} [role="listitem"][componentkey^="update-card-focus"
 const COMMENTS = '[data-testid*="commentList"]';
 const TEXT = '[data-testid="expandable-text-box"]';
 const COMMENT_ICON = 'svg[id^="comment-"]';
+// The buttons that are left when an author turns comments off.
+const REPOST_ICON = 'svg[id^="arrows-swap-"]';
 const AUTHOR = /^\/(in|company|school|showcase)\//;
 // Said at the start of a line under the name. Ads also carry signs that do not depend on the language, checked below.
 const PROMOTED = /^(promoted|sponsored|anzeige|gesponsert|promocionado|patrocinado|promovido|sponsorisé|post sponsorisé|sponsorizzato|post sponsorizzato|gepromoot|प्रमोट)/i;
@@ -59,10 +61,10 @@ export function readCount(text: string): number {
 }
 
 const HOURS: Record<string, number> = { s: 1 / 3600, m: 1 / 60, h: 1, d: 24, w: 168, mo: 730, y: 8760, yr: 8760 };
-/** "5h •" as hours. */
+/** "5h •" as hours. A headline such as "3D Artist" is not an age. */
 export function readAge(line: string): number | undefined {
-  const match = line.match(/^(\d+)\s*(mo|yr|[smhdwy])(?=$|[\s•·])/i);
-  return match ? Number(match[1]) * HOURS[match[2]!.toLowerCase()]! : undefined;
+  const match = line.match(/^(\d+)\s?(mo|yr|[smhdwy])\s*(?:$|[•·])/);
+  return match ? Number(match[1]) * HOURS[match[2]!]! : undefined;
 }
 
 function readWho(author: string, degree: string): Who | undefined {
@@ -94,26 +96,30 @@ function readTypes(card: Element, after: Element): PostType[] {
   if (goes('/events/')) types.push('event');
   if (goes('/pulse/') || goes('/newsletters/') || pictures.some(({ src }) => /article-cover|series-logo/.test(src))) types.push('article');
   if (all('input[type="radio"], [role="radio"]').length) types.push('poll');
-  if (all('a[href]').some(isOutside)) types.push('link');
+  // A link in the words of a post counts only when nothing is attached. Otherwise a video with one would stay when you turn videos off.
+  const linked = all('a[href]').filter(isOutside);
+  if (linked.some((a) => !a.closest(TEXT))) types.push('link');
   const inCard = (img: Element) => {
     const link = img.closest('a[href]');
     return !!link && isOutside(link);
   };
   if (!types.some((t) => t !== 'link') && pictures.some(({ img, src }) => /\/(feedshare-(shrink|image)|image-(shrink|high))/.test(src) && !inCard(img))) types.push('image');
+  if (!types.length && linked.length) return ['link'];
   return types.length ? types : ['text'];
 }
 
 /** The number beside each icon under a post. undefined when the row of buttons is not there. */
 function readBar(card: Element): Pick<PostFacts, 'reactions' | 'comments'> | undefined {
-  const icon = [...card.querySelectorAll(COMMENT_ICON)].find((el) => !el.closest(COMMENTS) && el.closest('button'));
-  const button = icon?.closest('button');
+  const buttonWith = (icon: string) => [...card.querySelectorAll(icon)].find((el) => !el.closest(COMMENTS) && el.closest('button'))?.closest('button');
+  const comment = buttonWith(COMMENT_ICON);
+  const button = comment ?? buttonWith(REPOST_ICON);
   if (!button) return undefined;
   // The reaction button comes right before, sometimes in a box of its own.
   let el: Element | null = button;
   while (el && el !== card && !el.previousElementSibling) el = el.parentElement;
   const before = el && el !== card ? el.previousElementSibling : null;
   const reaction = before?.matches('button') ? before : before?.querySelector('button');
-  return { comments: readCount(button.textContent ?? ''), reactions: reaction ? readCount(reaction.textContent ?? '') : undefined };
+  return { comments: comment ? readCount(comment.textContent ?? '') : undefined, reactions: reaction ? readCount(reaction.textContent ?? '') : undefined };
 }
 
 /** The text of a post without its "… more" button. LinkedIn puts all of the text on the page, also the part you do not see yet. */
@@ -146,11 +152,12 @@ export function readCard(card: Element): ReadPost {
   const end = head.findIndex(({ el }) => el.matches(TEXT) || !!el.querySelector(TEXT) || !!el.closest(TEXT));
   const under = (end < 0 ? head.slice(0, 5) : head.slice(0, end)).filter((l) => l.text);
   const ageAt = under.findIndex((l) => readAge(l.text) !== undefined);
-  const promoted = under.some((l) => PROMOTED.test(l.text));
+  // An ad says so where other posts have their age. "Promoted to Staff Engineer" is a headline.
+  const promoted = ageAt < 0 && under.some((l) => PROMOTED.test(l.text));
   const degree = under.find(({ el }) => authorOf(el) === author)?.text ?? '';
   const who = readWho(author, degree);
   const headline = who === 'page' ? undefined
-    : under.find((l, i) => l.text !== degree && !PROMOTED.test(l.text) && (ageAt < 0 || i < ageAt) && !authorOf(l.el))?.text;
+    : under.find((l, i) => l.text !== degree && (ageAt < 0 ? !PROMOTED.test(l.text) : i < ageAt) && !authorOf(l.el))?.text;
   const last = (ageAt >= 0 ? under[ageAt] : under.at(-1))?.el ?? lines[nameAt]!.el;
   const reposted = /\brepost/i.test(why);
   return {

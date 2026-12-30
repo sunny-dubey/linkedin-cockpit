@@ -90,6 +90,39 @@ test('tells the post types apart', async () => {
   }
 });
 
+test('reads unusual posts right', async () => {
+  const caption = 'More: <a href="https://lnkd.in/x">lnkd.in/x</a>';
+  html = feedPage([
+    { id: '3d', name: 'A', text: 'x', headline: '3D Artist', age: '1w' },
+    { id: 'promo', name: 'B', text: 'x', headline: 'Promoted to Staff Engineer' },
+    { id: 'off', name: 'C', text: 'x', noComments: true, reactions: '80' },
+    { id: 'bold', name: 'D', text: 'x', headline: '𝗧𝗲𝗰𝗵𝗻𝗶𝗰𝗮𝗹 𝗥𝗲𝗰𝗿𝘂𝗶𝘁𝗲𝗿' },
+    { id: 'vlink', name: 'E', text: caption, body: VIDEO },
+    { id: 'plink', name: 'F', text: caption, body: PICTURE },
+    { id: 'replink', name: 'G', text: caption, body: REPOST },
+    { id: 'nohead', name: 'H', text: 'x', headline: '' },
+    { id: 'pagerec', name: 'Recruiter Ltd', text: 'x', page: true },
+  ]);
+  const all = ['3d', 'promo', 'off', 'bold', 'vlink', 'plink', 'replink', 'nohead', 'pagerec'];
+  const but = (...ids: string[]) => all.filter((id) => !ids.includes(id));
+  await start();
+  await expect.poll(visible).toEqual(all);
+  await set({ hideRecruiters: true });
+  await expect.poll(visible).toEqual(but('bold'));
+  await set({ maxAgeHours: 24 });
+  await expect.poll(visible).toEqual(but('3d'));
+  await set({ useHeadline: true, headlineHide: 'artist, promoted' });
+  await expect.poll(visible).toEqual(but('3d', 'promo'));
+  await set({ types: { video: false } });
+  await expect.poll(visible).toEqual(but('vlink'));
+  await set({ types: { image: false } });
+  await expect.poll(visible).toEqual(but('plink'));
+  await set({ useReactions: true, minReactions: 50 });
+  await expect.poll(visible).toEqual(['off']);
+  await set({ useComments: true, minComments: 1 });
+  await expect.poll(visible).toEqual(['off']); // could not be read, so not held against it
+});
+
 test('stops loading when nothing fits, says why, and goes on when asked', async () => {
   const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: '3' }));
   html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)));
