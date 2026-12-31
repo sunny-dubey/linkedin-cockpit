@@ -21,7 +21,7 @@ Paste these into the developer dashboard. Pictures: `npm run store`. Package: `n
 > • Show only posts that offer a job, whoever wrote them
 > • Hide posts by recruiters, or show only those
 > • Hide posts you see only because someone liked or commented on them
-> • Keep posts from the past 24 hours, 3 days or week
+> • Keep only fresh posts, from the past 30 minutes to the past week, or any time you type
 > • Look for words such as golang, or hide words such as webinar
 > • Set a minimum number of reactions
 > • Filter by headline or type of post

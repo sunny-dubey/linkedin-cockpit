@@ -60,11 +60,12 @@ export function readCount(text: string): number {
   return Number(digits.replace(/[.,]/g, ''));
 }
 
-const HOURS: Record<string, number> = { s: 1 / 3600, m: 1 / 60, h: 1, d: 24, w: 168, mo: 730, y: 8760, yr: 8760 };
-/** "5h •" as hours. A headline such as "3D Artist" is not an age. */
+const MINUTES: Record<string, number> = { s: 0, m: 1, h: 60, d: 1440, w: 10_080, mo: 43_800, y: 525_600, yr: 525_600 };
+/** "5h •" in minutes. A headline such as "3D Artist" is not an age. */
 export function readAge(line: string): number | undefined {
+  if (/^(?:just )?now\s*[•·]$/i.test(line)) return 0;
   const match = line.match(/^(\d+)\s?(mo|yr|[smhdwy])\s*(?:$|[•·])/);
-  return match ? Number(match[1]) * HOURS[match[2]!]! : undefined;
+  return match ? Number(match[1]) * MINUTES[match[2]!]! : undefined;
 }
 
 const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -181,6 +182,6 @@ export function readCard(card: Element): ReadPost {
     // Whatever the post inside it has.
     types: reposted || original ? ['repost'] : readTypes(card, last),
     hasJob: hasJob(card, last),
-    ageHours: ageAt >= 0 ? readAge(under[ageAt]!.text) : undefined,
+    ageMinutes: ageAt >= 0 ? readAge(under[ageAt]!.text) : undefined,
   };
 }

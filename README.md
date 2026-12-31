@@ -10,7 +10,7 @@ Your LinkedIn feed, your rules. Not made by or connected to LinkedIn. A Chrome e
 | Hide network activity | Posts you only see because someone liked, commented on or follows something |
 | Show only hiring posts | Posts that offer a job, whoever wrote them: "we're hiring", "send your resume", the lines of a job ad, or an attached job. English only |
 | Recruiters | Everyone, hide or only: people whose headline says recruiter, talent acquisition, staffing, HR and similar |
-| Date posted | Past 24 hours, 3 days or week |
+| Date posted | From the past 30 minutes to the past week, or any number of minutes, hours or days. For the newest posts, also set **Sort by** on LinkedIn to **Recent** |
 | Words in the post | Words to hide, or words that must be there |
 | Reactions | At least 10, 50, 100 or 500 |
 | More filters: headline | The same as words, for what people say they do |

@@ -20,7 +20,7 @@ const LOOK = `body{background:#f4f2ee;font:15px/21px system-ui}main{height:100vh
 const SHOTS: [string, string, object][] = [
   ['1-hiring', 'Show only the posts that offer a job', { onlyHiring: true }],
   ['2-ads', 'Hide ads, suggestions and other noise', { hideActivity: true }],
-  ['3-words', 'Look for the words that matter to you', { useWords: true, wordsOnly: 'engineer, go', maxAgeHours: 24 }],
+  ['3-words', 'Look for the words that matter to you', { useWords: true, wordsOnly: 'engineer, go', maxAgeMinutes: 1440 }],
 ];
 test('pictures', async () => {
   const extension = resolve('.output/chrome-mv3');

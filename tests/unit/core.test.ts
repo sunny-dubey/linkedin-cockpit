@@ -5,7 +5,7 @@ import { createPacer, roomFor } from '../../lib/pacer';
 import { DEFAULTS, hasAny, isHiring, isRecruiter, resetFilters, shouldShow, suggestChange, toSettings, TYPE_KEYS, type PostFacts, type Settings } from '../../lib/settings';
 
 const post = (p: Partial<PostFacts> = {}): PostFacts => ({
-  isAd: false, isSuggestion: false, isActivity: false, headline: 'Software Engineer', text: 'Hello', types: ['text'], reactions: 10, ageHours: 5, ...p,
+  isAd: false, isSuggestion: false, isActivity: false, headline: 'Software Engineer', text: 'Hello', types: ['text'], reactions: 10, ageMinutes: 300, ...p,
 });
 const shows = (p: Partial<PostFacts>, s: Partial<Settings>) => shouldShow(post(p), { ...DEFAULTS, ...s });
 
@@ -80,7 +80,7 @@ describe('shouldShow', () => {
   test('numbers: what could not be read is not held against a post', () => {
     expect(shows({ reactions: 10 }, { minReactions: 11 })).toBe(false);
     expect(shows({ reactions: undefined }, { minReactions: 11 })).toBe(true);
-    expect(shows({ ageHours: 168 }, { maxAgeHours: 24 })).toBe(false);
+    expect(shows({ ageMinutes: 10_080 }, { maxAgeMinutes: 1440 })).toBe(false);
   });
   test('a repost counts as from both people', () => {
     const repost = { types: ['repost'] as const, headline: undefined, originalHeadline: 'Talent Acquisition Specialist' };
@@ -104,11 +104,27 @@ test('the tip names the filter that hides the most', () => {
   const s = { ...DEFAULTS, recruiters: 'hide' as const, minReactions: 100 };
   expect(suggestChange([post(), post(), post({ headline: 'Recruiter', reactions: 500 })], s)).toMatch(/reactions/);
 });
+describe('date posted', () => {
+  const passes = (limit: number, ...labels: string[]) => labels.map((label) => shows({ ageMinutes: readAge(label) }, { maxAgeMinutes: limit }));
+  test('minutes and hours, as LinkedIn rounds them down', () => {
+    expect(passes(30, '29m •', '30m •', '1h •', 'now •', '40s •')).toEqual([true, false, false, true, true]);
+    expect(passes(60, '59m •', '1h •')).toEqual([true, false]);
+    expect(passes(180, '2h •', '3h •')).toEqual([true, false]);
+    expect(passes(1440, '23h •', '1d •', '2d •')).toEqual([true, false, false]); // "1d" is up to 48 hours old
+    expect(passes(10_080, '6d •', '1w •')).toEqual([true, false]);
+  });
+  test('every number of minutes works, with no rounding of its own', () => {
+    for (let n = 1; n < 60; n++) expect(passes(n, `${n - 1}m •`, `${n}m •`)).toEqual([true, false]);
+  });
+});
+
 describe('settings saved by an older version', () => {
   test('keep what still exists', () => {
     expect(toSettings({ hideRecruiters: true })).toEqual({ ...DEFAULTS, recruiters: 'hide' });
     expect(toSettings({ onlyRecruiters: true, onlyHiring: true })).toEqual({ ...DEFAULTS, recruiters: 'only', onlyHiring: true });
     expect(toSettings({ useReactions: true, minReactions: 75, maxReactions: 900 })).toEqual({ ...DEFAULTS, minReactions: 75 });
+    expect(toSettings({ maxAgeHours: 24 })).toEqual({ ...DEFAULTS, maxAgeMinutes: 1440 });
+    expect(toSettings({ maxAgeHours: 24, maxAgeMinutes: null }).maxAgeMinutes).toBeNull();
     expect(toSettings({ useReactions: false, minReactions: 75 }).minReactions).toBeNull();
     expect(toSettings({ who: { third: false }, useComments: true, minComments: 5, hideSuggestions: false })).toEqual(DEFAULTS);
     expect(toSettings({ types: { text: false, poll: false } }).types).toEqual({ ...DEFAULTS.types, text: false });
@@ -118,14 +134,14 @@ describe('settings saved by an older version', () => {
     expect(toSettings({ types: { ...none, poll: true } }).types).toEqual(DEFAULTS.types);
   });
   test('saving and loading changes nothing', () => {
-    const s: Settings = { ...DEFAULTS, recruiters: 'only', minReactions: 50, maxAgeHours: 24, useWords: true, wordsOnly: 'go', types: { ...DEFAULTS.types, video: false } };
+    const s: Settings = { ...DEFAULTS, recruiters: 'only', minReactions: 50, maxAgeMinutes: 90, useWords: true, wordsOnly: 'go', types: { ...DEFAULTS.types, video: false } };
     expect(toSettings(JSON.parse(JSON.stringify(s)))).toEqual(s);
     expect(resetFilters(s)).toEqual({ ...DEFAULTS, wordsOnly: 'go' });
   });
 });
 test('reading', () => {
   expect(['1,247', '1.247', '1.2K', '\u200b', '57', '3M'].map(readCount)).toEqual([1247, 1247, 1200, 0, 57, 3e6]);
-  expect(['5h •', '1w •', '2mo • Edited •', '30m •', '10,165 followers', '5 hidden tips'].map(readAge)).toEqual([5, 168, 1460, 0.5, undefined, undefined]);
+  expect(['5h •', '1w •', '2mo • Edited •', '30m •', '10,165 followers', '5 hidden tips'].map(readAge)).toEqual([300, 10_080, 87_600, 30, undefined, undefined]);
   expect(['/feed/', '/feed', '/feed/foryou/', '/feed/update/urn:li:activity:1/', '/in/me/', '/feed/hashtag/x/'].map(isFeedPath)).toEqual([true, true, true, false, false, false]);
 });
 test('the pacer stops a search nobody is watching', () => {
@@ -146,11 +162,11 @@ describe('deterministic', () => {
   const posts = Array.from({ length: 300 }, () => post({
     isAd: random() < 0.1, isSuggestion: random() < 0.05, isActivity: random() < 0.4, headline: pick([undefined, 'Recruiter', 'Engineer', 'HR Lead', 'CEO']),
     originalHeadline: pick([undefined, undefined, 'Recruiter', 'Engineer']),
-    text: pick(['', 'We are hiring', 'Python tips']), types: [pick(TYPE_KEYS)], reactions: pick([undefined, 0, 9, 50, 5000]), ageHours: pick([undefined, 1, 30, 200]),
+    text: pick(['', 'We are hiring', 'Python tips']), types: [pick(TYPE_KEYS)], reactions: pick([undefined, 0, 9, 50, 5000]), ageMinutes: pick([undefined, 0, 45, 60, 1800, 12_000]),
   }));
   const all = Array.from({ length: 80 }, (): Settings => ({
     ...DEFAULTS, hideAds: random() < 0.5, recruiters: pick(['all', 'all', 'hide', 'only'] as const), onlyHiring: random() < 0.2, hideActivity: random() < 0.3, useHeadline: random() < 0.3, headlineHide: pick(['', 'ceo', 'engineer*']),
-    useWords: random() < 0.3, wordsOnly: pick(['', 'python', 'hiring']), types: { ...DEFAULTS.types, [pick(TYPE_KEYS)]: false }, minReactions: pick([null, 9, 50]), maxAgeHours: pick([null, 24]),
+    useWords: random() < 0.3, wordsOnly: pick(['', 'python', 'hiring']), types: { ...DEFAULTS.types, [pick(TYPE_KEYS)]: false }, minReactions: pick([null, 9, 50]), maxAgeMinutes: pick([null, 30, 60, 1440]),
   }));
   test('the answer depends only on the post and the settings, not on order or repetition', () => {
     const answers = all.map((s) => posts.map((p) => shouldShow(p, s)));
@@ -159,7 +175,7 @@ describe('deterministic', () => {
     expect(backwards).toEqual(answers);
   });
   test('turning on one more filter never brings a post back', () => {
-    for (const s of all) for (const p of posts) if (!shouldShow(p, s)) expect(shouldShow(p, { ...s, hideAds: true, hideActivity: true, onlyHiring: true, maxAgeHours: 1 })).toBe(false);
+    for (const s of all) for (const p of posts) if (!shouldShow(p, s)) expect(shouldShow(p, { ...s, hideAds: true, hideActivity: true, onlyHiring: true, maxAgeMinutes: 1 })).toBe(false);
   });
 });
 
@@ -178,14 +194,13 @@ describe('filter edge cases', () => {
     expect(hasAny('C# and .NET', '.net')).toBe(true);
   });
   test('ages, and headlines that look like one', () => {
-    expect(['1d', '3d •', '1w • Edited •', '1yr •'].map(readAge)).toEqual([24, 72, 168, 8760]);
+    expect(['1d', '3d •', '1w • Edited •', '1yr •'].map(readAge)).toEqual([1440, 4320, 10_080, 525_600]);
     expect(['3D Artist', '3D', '5 M views', '10 Y in sales', '2 d animator'].map(readAge)).toEqual(Array(5).fill(undefined));
   });
   test('limits include their own number, and a zero counts', () => {
     expect([49, 50, 51].map((reactions) => shows({ reactions }, { minReactions: 50 }))).toEqual([false, true, true]);
     expect(shows({ reactions: 0 }, { minReactions: 1 })).toBe(false);
-    expect(shows({ ageHours: 24 }, { maxAgeHours: 24 })).toBe(true);
-    expect(shows({ ageHours: undefined }, { maxAgeHours: 24 })).toBe(true);
+    expect(shows({ ageMinutes: undefined }, { maxAgeMinutes: 30 })).toBe(true);
   });
   test('filters add up, and hiding wins over looking for', () => {
     const s = { recruiters: 'hide' as const, useHeadline: true, headlineOnly: 'engineer', headlineHide: 'intern', useWords: true, wordsHide: 'crypto' };

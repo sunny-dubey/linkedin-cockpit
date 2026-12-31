@@ -71,7 +71,7 @@ test('filters by headline, activity, person and age', async () => {
   await expect.poll(visible).toEqual(['rec', 'me']);
   await set({ hideActivity: true });
   await expect.poll(visible).toEqual(without('act'));
-  await set({ maxAgeHours: 24 });
+  await set({ maxAgeMinutes: 1440 });
   await expect.poll(visible).toEqual(without('vid'));
   await set({ minReactions: 1000 });
   await expect.poll(visible).toEqual(['eng', 'me']);
@@ -110,7 +110,7 @@ test('reads unusual posts right', async () => {
   await expect.poll(visible).toEqual(all);
   await set({ recruiters: 'hide' });
   await expect.poll(visible).toEqual(but('bold'));
-  await set({ maxAgeHours: 24 });
+  await set({ maxAgeMinutes: 1440 });
   await expect.poll(visible).toEqual(but('3d'));
   await set({ useHeadline: true, headlineHide: 'artist, promoted' });
   await expect.poll(visible).toEqual(but('3d', 'promo'));
@@ -122,6 +122,39 @@ test('reads unusual posts right', async () => {
   await expect.poll(visible).toEqual(but('plink'));
   await set({ minReactions: 50 });
   await expect.poll(visible).toEqual(['off']);
+});
+
+test('filters by minutes, hours and days, also ones you type', async () => {
+  const ages = ['now', '12m', '45m', '1h', '2h', '23h', '1d', '6d', '1w'];
+  html = feedPage(ages.map((age) => ({ id: age, name: 'N', text: 'x', age })));
+  await start();
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 900 });
+  await panel.goto(`chrome-extension://${new URL((await worker()).url()).host}/sidepanel.html`);
+  const button = (name: string) => panel.getByRole('button', { name, exact: true });
+  for (const [name, count] of [['30 minutes', 2], ['1 hour', 3], ['3 hours', 5], ['24 hours', 6], ['3 days', 7], ['1 week', 8], ['Any time', 9]] as const) {
+    await button(name).click();
+    await expect.poll(visible, name).toEqual(ages.slice(0, count));
+  }
+  await button('Custom').click();
+  await expect.poll(visible).toEqual(ages.slice(0, 4)); // 2 hours to begin with
+  await panel.getByLabel('Minutes, hours or days').selectOption('minutes');
+  await panel.getByLabel('How many').fill('60');
+  await panel.getByLabel('How many').press('Enter');
+  await expect.poll(visible).toEqual(ages.slice(0, 3));
+  await expect(button('Custom')).toHaveAttribute('aria-pressed', 'true'); // and not 1 hour
+  await panel.getByLabel('How many').fill('0'); // not a time, so nothing changes
+  await panel.getByLabel('How many').press('Enter');
+  await panel.getByLabel('How many').fill('15');
+  await panel.getByLabel('How many').press('Enter');
+  await expect.poll(visible).toEqual(ages.slice(0, 2));
+  await expect(panel.getByText('to Recent')).toBeVisible();
+  await panel.screenshot({ path: 'test-results/panel-age.png', fullPage: true });
+  await panel.reload();
+  await expect(panel.getByLabel('How many')).toHaveValue('15');
+  await panel.getByRole('button', { name: 'Reset' }).click();
+  await expect(panel.getByLabel('How many')).toHaveCount(0);
+  await expect.poll(visible).toEqual(ages);
 });
 
 test('a repost counts as from both people', async () => {

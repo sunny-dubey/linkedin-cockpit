@@ -117,8 +117,8 @@ export default defineContentScript({
           parts.set(id, countParts(card));
         } else if (post.types.every((t) => t === 'text' || t === 'link') && countParts(card) !== parts.get(id)) {
           // Its picture or document came later than its words. Only what is attached is read again, not the changing counts.
-          const { reactions, ageHours } = post;
-          post = { ...readCard(card), reactions, ageHours };
+          const { reactions, ageMinutes } = post;
+          post = { ...readCard(card), reactions, ageMinutes };
           read.set(id, post);
           parts.set(id, countParts(card));
         }
@@ -207,7 +207,7 @@ export default defineContentScript({
         : !findCards(document).length ? WARN_NO_POSTS
         : (settings.recruiters !== 'all' || settings.useHeadline) && lacks(people, 'headline') ? missing('headlines')
         : settings.minReactions !== null && lacks(posts, 'reactions') ? missing('reactions')
-        : settings.maxAgeHours !== null && lacks(posts, 'ageHours') ? missing('how old posts are')
+        : settings.maxAgeMinutes !== null && lacks(posts, 'ageMinutes') ? missing('how old posts are')
         : undefined;
       badChecks = problem ? badChecks + 1 : 0;
       // Two checks in a row, so a slow page load does not raise a warning.
