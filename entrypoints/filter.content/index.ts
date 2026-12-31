@@ -1,10 +1,10 @@
 import './style.css';
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { cardId, countParts, findCards, findFeed, findMore, findScroller, isFeedPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
+import { cardId, countParts, findCards, findFeed, findMore, findScroller, isFilteredPath, isNewestFirst, isSearchPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
 import { createPacer, roomFor } from '../../lib/pacer';
 import {
-  COUNT_REQUEST, DEFAULTS, hasAgreed, loadSettings, onAgreed, onSettings, OPEN_REQUEST, sameSettings, shouldShow, suggestChange, type LiveCount,
+  COUNT_REQUEST, DEFAULTS, hasAgreed, isTooOld, loadSettings, onAgreed, onSettings, OPEN_REQUEST, sameSettings, shouldShow, suggestChange, type LiveCount,
 } from '../../lib/settings';
 import { createNotice, type Notice } from './notice';
 
@@ -20,6 +20,8 @@ const SEARCH_AFTER = 5;
 const SEARCH_QUIET_MS = 4_000;
 // After this many posts with none that fit, say which filter is in the way, so the feed is never just empty.
 const EMPTY_AFTER = 25;
+// Newest first is only roughly so: a post of 59 minutes can come after one of an hour. This many in a row settle it.
+const TOO_OLD = 8;
 const HEALTH_CHECK_MS = 5_000;
 const PANEL_POSTS = 60;
 // LinkedIn's "Load more" button: how long to wait for an answer, and how often to try without one.
@@ -30,6 +32,7 @@ const MORE_STUCK_MS = 10_000;
 // Enough posts to tell that a detail is missing for good, and not just now and then.
 const ENOUGH = 10;
 const WARN_NO_POSTS = "Can't find posts on this page, so nothing is being filtered. LinkedIn may have changed its layout.";
+const WARN_NO_RESULTS = 'No posts found on this page. If you do see some, LinkedIn may have changed its layout, and nothing is being filtered.';
 const missing = (what: string) => `Can't read ${what} from LinkedIn right now, so that filter does nothing. LinkedIn may have changed something.`;
 
 export default defineContentScript({
@@ -61,20 +64,26 @@ export default defineContentScript({
     const room = roomFor((performance as { memory?: { jsHeapSizeLimit: number } }).memory?.jsHeapSizeLimit);
     let full = false;
     let searching = false;
+    let done = false; // a search newest first has reached posts that are too old
     let moreAt = 0;
     let moreTries = 0;
     let askedAt = 0; // the first press since a post last came
     let tip: { size: number; text: string } | undefined;
     const pacer = createPacer(MAX_HIDDEN_ALONE);
 
-    const onFeed = () => isFeedPath(location.pathname);
+    const onFeed = () => isFilteredPath(location.pathname);
     const currentTip = () => {
-      if (tip?.size !== met.size) tip = { size: met.size, text: suggestChange([...met.keys()].flatMap((id) => read.get(id) ?? []), settings) };
+      if (tip?.size !== met.size) {
+        const posts = [...met.keys()].flatMap((id) => read.get(id) ?? []);
+        // Older posts are no help in finding what is in the way of the new ones.
+        tip = { size: met.size, text: suggestChange(done ? posts.filter((p) => !isTooOld(p, settings)) : posts, settings, done ? '' : undefined) };
+      }
       return tip.text;
     };
     const currentNotice = (): Notice | null => {
       if (!ready || !onFeed()) return null;
       if (full) return { kind: 'full', found: shown, checked: met.size };
+      if (done) return { kind: 'done', found: shown, tip: currentTip() };
       if (pacer.paused()) return { kind: 'paused', found: shown, checked: met.size, tip: currentTip() };
       const end = findFeed(document)?.getBoundingClientRect().bottom ?? Infinity;
       if (askedAt && Date.now() - askedAt > MORE_STUCK_MS && end <= innerHeight * 2) return { kind: 'stuck' };
@@ -89,7 +98,7 @@ export default defineContentScript({
     const startOver = () => {
       met.clear();
       shown = missed = moreTries = askedAt = 0;
-      searching = false;
+      searching = done = false;
       tip = undefined;
       pacer.reset();
     };
@@ -108,6 +117,10 @@ export default defineContentScript({
         tab = now;
       }
       const cards = findCards(document);
+      // Another search, or a feed that started afresh without a new page. A list that only grew keeps its posts.
+      if (met.size && cards.length && !cards.some((card) => met.has(cardId(card)))) startOver();
+      // In a wide window LinkedIn loads more results when the last one comes near, so that one keeps a place, too small to see.
+      const end = isSearchPath(location.pathname) && !findMore(document) ? cards.at(-1) : undefined;
       for (const card of cards) {
         const id = cardId(card);
         let post = read.get(id);
@@ -123,7 +136,8 @@ export default defineContentScript({
           parts.set(id, countParts(card));
         }
         const fits = (!!me && post.author === me) || shouldShow(post, settings);
-        const how = fits ? null : pacer.place(id);
+        const place = fits ? null : pacer.place(id);
+        const how = !place || !end ? place : card === end && !pacer.paused() ? 'end' : 'gone';
         if (card.getAttribute(HIDDEN) !== how) {
           if (how) card.setAttribute(HIDDEN, how);
           else card.removeAttribute(HIDDEN);
@@ -138,6 +152,13 @@ export default defineContentScript({
           shown += Number(fits) - Number(before ?? false);
           met.set(id, fits);
         }
+      }
+      if (!done && !pacer.paused() && isNewestFirst(location) && cards.length >= TOO_OLD
+        && cards.slice(-TOO_OLD).every((card) => { const post = read.get(cardId(card)); return !!post && isTooOld(post, settings); })) {
+        done = true;
+        tip = undefined;
+        pacer.pause();
+        end?.setAttribute(HIDDEN, 'gone');
       }
       if (page.hasAttribute(PAUSED) !== pacer.paused()) page.toggleAttribute(PAUSED, pacer.paused());
       // Space between two posts you can see is only a hole to scroll past.
@@ -204,7 +225,7 @@ export default defineContentScript({
       const people = posts.filter((p) => p.author?.startsWith('/in/'));
       const lacks = (some: ReadPost[], key: keyof ReadPost) => some.length >= ENOUGH && some.filter((p) => p[key] === undefined).length > some.length * 0.8;
       const problem = !onFeed() ? undefined
-        : !findCards(document).length ? WARN_NO_POSTS
+        : !findCards(document).length ? (isSearchPath(location.pathname) ? WARN_NO_RESULTS : WARN_NO_POSTS)
         : (settings.recruiters !== 'all' || settings.useHeadline) && lacks(people, 'headline') ? missing('headlines')
         : settings.minReactions !== null && lacks(posts, 'reactions') ? missing('reactions')
         : settings.maxAgeMinutes !== null && lacks(posts, 'ageMinutes') ? missing('how old posts are')

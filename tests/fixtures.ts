@@ -37,6 +37,13 @@ export const EVENT = '<a href="/events/7/"><p>Meetup</p></a>';
 export const repostBy = (headline: string, page = false) => `<a href="/${page ? 'company' : 'in'}/third/"><p>Third Person</p></a><a href="/${page ? 'company' : 'in'}/third/"><p>${page ? '' : '• 2nd'}</p></a><p>${headline}</p><p>8h • </p><a href="/feed/update/urn:li:share:1/"><p><span data-testid="expandable-text-box">The first post</span></p></a>`;
 export const REPOST = '<a href="/in/third/"><p>Third Person</p><p> • 2nd</p></a><p>Writer</p><p>8h • </p><a href="/feed/update/urn:li:ugcPost:1/"><p>The first post</p></a>';
 
+/** The results of a search for posts: the same cards, in a list of another name, with an empty row between them. More come when the last card is near, and not when it is not drawn. */
+export const searchPage = (...page: Parameters<typeof feedPage>) => feedPage(...page)
+  .replaceAll('<div data-lazy-mount-id="m', "<div style='height:8px'></div><div data-lazy-mount-id=\"m").replaceAll('<div data-lazy-mount-id=\\"m', "<div style='height:8px'></div><div data-lazy-mount-id=\\\"m")
+  .replace('if(end.getBoundingClientRect().top<innerHeight*2)', 'const c=[...document.querySelectorAll(".card")].at(-1);if(c.getClientRects().length&&c.getBoundingClientRect().top<innerHeight*2)')
+  .replace('.card{', '.card svg{display:none}.card{').replace('gap:4px', 'gap:0').replaceAll('mainFeed', 'lazy-column').replaceAll('FeedType_MAIN_FEED_RELEVANCE', 'FeedType_FLAGSHIP_SEARCH').replaceAll('display:contents', 'display:block')
+  .replace(/<aside.*?<\/aside>/s, '').replace(/<div data-lazy-mount-id="s">.*?Start a post<\/p><\/div><\/div>/s, '<div></div>');
+
 /** Scrolls inside `main` and loads more when its end comes near, like LinkedIn. */
 /** `button`: ends with "Load more" instead, like LinkedIn in a narrow window. */
 export const feedPage = (first: FakePost[], more: FakePost[][] = [], button = false) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Feed</title>

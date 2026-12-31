@@ -4,6 +4,7 @@ declare const Cockpit: {
   save(json: string): void;
   count(id: number): void;
   isOpen(): boolean;
+  open(url: string): void;
   version(): string;
 };
 type OnChange = (changes: Record<string, { newValue?: unknown }>, area: string) => void;
@@ -42,6 +43,7 @@ export const browser = {
         waiting.set(++lastId, resolve);
         Cockpit.count(lastId);
       }),
+    update: async (_id: number, { url }: { url: string }) => Cockpit.open(url),
   },
   runtime: { getManifest: () => ({ version: Cockpit.version() }) },
 };

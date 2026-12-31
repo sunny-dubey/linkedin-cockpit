@@ -1,6 +1,6 @@
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import { ARTICLE, BIG_PICTURE, DOCUMENT, EVENT, feedPage, JOB, LINK, PICTURE, REPOST, repostBy, VIDEO, type FakePost } from '../fixtures';
+import { ARTICLE, BIG_PICTURE, DOCUMENT, EVENT, feedPage, JOB, LINK, PICTURE, REPOST, repostBy, searchPage, VIDEO, type FakePost } from '../fixtures';
 
 const POSTS: FakePost[] = [
   { id: 'eng', name: 'Mira', text: 'Queues explained', reactions: '1,247', comments: '13', comment: 'Recruiter here' },
@@ -155,6 +155,98 @@ test('filters by minutes, hours and days, also ones you type', async () => {
   await panel.getByRole('button', { name: 'Reset' }).click();
   await expect(panel.getByLabel('How many')).toHaveCount(0);
   await expect.poll(visible).toEqual(ages);
+});
+
+const SEARCH = 'https://www.linkedin.com/search/results/content/?keywords=hiring';
+const JOBS: FakePost[] = [
+  { id: 'new', name: 'A', text: 'We are hiring a Go engineer', age: '8m' },
+  { id: 'tips', name: 'B', text: 'Hiring managers read your resume for six seconds', age: '9m' },
+  { id: 'tag', name: 'F', text: 'We are hiring a Rust engineer', age: 'with Asha Rao • 3h' },
+  { id: 'old', name: 'C', text: 'We are hiring a Java engineer', age: '2h' },
+  { id: 'rec', name: 'D', text: 'We are hiring', headline: 'IT Recruiter', age: '20m' },
+];
+
+test('filters a search for posts, without gaps, and starts over for the next one', async () => {
+  html = searchPage(JOBS);
+  await start({ onlyHiring: true, maxAgeMinutes: 60 });
+  await page.goto(SEARCH);
+  await expect.poll(visible).toEqual(['new', 'rec']);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => [...(window as any).seen])).toEqual(['pnew', 'prec']); // never drawn, not even for a moment
+  const [a, b] = await Promise.all(['#pnew', '#prec'].map((id) => page.locator(id).boundingBox()));
+  expect(b!.y - (a!.y + a!.height)).toBeCloseTo(8, 0);
+  const total = async () => (await worker()).evaluate(async () => {
+    const chrome = (globalThis as any).chrome;
+    for (const tab of await chrome.tabs.query({})) { const r = await chrome.tabs.sendMessage(tab.id, 'linkedin-cockpit:count').catch(() => null); if (r) return [r.feed, r.shown, r.total]; }
+  });
+  expect(await total()).toEqual([true, 2, 5]);
+  // LinkedIn puts in the next results without a new page.
+  await page.evaluate(() => {
+    history.pushState({}, '', '/search/results/content/?keywords=other');
+    const cards = [...document.querySelectorAll('.card')];
+    for (const card of cards.slice(1)) card.closest('[data-lazy-mount-id]')!.remove();
+    cards[0]!.setAttribute('componentkey', 'update-card-focusotherFeedType_FLAGSHIP_SEARCH');
+  });
+  await expect.poll(total).toEqual([true, 1, 1]);
+});
+
+test('keeps loading results while the last one is hidden, and stops at posts that are too old', async () => {
+  const batch = (from: number, minutes: number, text: string) => [0, 1, 2].map((i): FakePost => ({ id: `s${from + i}`, name: 'N', text, age: minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h` }));
+  const more = Array.from({ length: 30 }, (_, i) => batch(3 * (i + 1), (i + 1) * 5, i === 3 ? 'We are hiring' : 'A tip'));
+  html = searchPage(batch(0, 1, 'A tip'), more);
+  await start({ onlyHiring: true, maxAgeMinutes: 60 });
+  await page.goto(`${SEARCH}&sortBy=%22date_posted%22`);
+  const notice = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(notice).toContainText('3 new posts fit your filters');
+  await expect(notice).toContainText('The rest are older than you asked for. Try turning off Show only hiring posts.');
+  expect(await visible()).toEqual(['s12', 's13', 's14']);
+  const loads = await page.evaluate(() => (window as any).loads);
+  expect(loads).toBeLessThan(17); // an hour is 12 batches
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as any).loads)).toBe(loads);
+  expect(await page.evaluate(() => { const main = document.querySelector('main')!; const last = document.querySelector('#ps14')!.getBoundingClientRect(); return main.scrollHeight - main.scrollTop - last.bottom; })).toBeLessThan(400); // no blank space below
+  // Asking for older posts goes on from there.
+  await set({ onlyHiring: true, maxAgeMinutes: 1440 });
+  await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(loads);
+  // Sorted by Top, a new post can still come.
+  await start({ onlyHiring: true, maxAgeMinutes: 60 });
+  await page.goto(SEARCH);
+  await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(17);
+  await expect(notice).not.toContainText('older than you asked');
+});
+
+test('presses Load more in a search, and leaves other searches alone', async () => {
+  html = searchPage(JOBS, [[{ id: 'late', name: 'E', text: 'We are hiring', age: '30m' }]], true);
+  await start({ onlyHiring: true });
+  await page.goto(SEARCH);
+  await expect.poll(visible).toEqual(['new', 'tag', 'old', 'rec', 'late']);
+  await page.goto('https://www.linkedin.com/search/results/people/?keywords=hiring');
+  await expect.poll(visible).toHaveLength(5);
+  await page.waitForTimeout(500);
+  expect(await visible()).toEqual(['new', 'tips', 'tag', 'old', 'rec']);
+});
+
+test('the button opens a search in the LinkedIn tab, or in a new tab', async () => {
+  html = searchPage(JOBS);
+  await start({ maxAgeMinutes: 30 });
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 900 });
+  await panel.goto(`chrome-extension://${new URL((await worker()).url()).host}/sidepanel.html`);
+  // Here the panel is a tab of its own. In Chrome the tab in front is the page beside the panel.
+  await panel.evaluate(() => { const { tabs } = (globalThis as any).chrome; const real = tabs.query.bind(tabs); tabs.query = async () => (await real({})).slice(1, 2); });
+  await panel.getByLabel('Role').fill('go engineer');
+  await panel.screenshot({ path: 'test-results/panel-find.png', fullPage: true });
+  await panel.getByLabel('Role').press('Enter');
+  await expect.poll(() => new URL(page.url()).searchParams.get('keywords')).toBe('hiring go engineer');
+  expect(new URL(page.url()).searchParams.get('datePosted')).toBe('"past-24h"');
+  await expect.poll(visible).toEqual(['new', 'tips', 'rec']);
+  await expect(panel.getByLabel('Role')).toHaveValue('go engineer');
+  // Another site in front. A real new tab would leave the made-up LinkedIn.
+  await panel.evaluate(() => { const w = globalThis as any; w.chrome.tabs.query = async () => [{ id: 999_999 }]; w.chrome.tabs.create = async ({ url }: { url: string }) => { w.opened = url; }; });
+  await panel.getByRole('button', { name: 'Find hiring posts' }).click();
+  await expect.poll(() => panel.evaluate(() => (globalThis as any).opened)).toBe(page.url());
+  await panel.reload();
+  await expect(panel.getByLabel('Role')).toHaveValue('go engineer');
 });
 
 test('a repost counts as from both people', async () => {

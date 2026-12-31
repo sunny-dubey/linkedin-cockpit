@@ -290,7 +290,8 @@ public final class MainActivity extends Activity {
     }
 
     private static boolean isFeed(Uri url) {
-        return isLinkedIn(url) && url.getPath() != null && url.getPath().startsWith("/feed");
+        return isLinkedIn(url) && url.getPath() != null
+                && (url.getPath().startsWith("/feed") || url.getPath().startsWith("/search/results/content"));
     }
 
     private void showLoading() {
@@ -640,6 +641,16 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isOpen() {
             return panelOpen;
+        }
+
+        /** Shows a LinkedIn page, such as a search for posts, in place of the feed. */
+        @JavascriptInterface
+        public void open(String url) {
+            if (!isLinkedIn(Uri.parse(url))) return;
+            runOnUiThread(() -> {
+                showPanel(false);
+                feed.loadUrl(url);
+            });
         }
 
         @JavascriptInterface
