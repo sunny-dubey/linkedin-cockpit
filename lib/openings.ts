@@ -17,6 +17,8 @@ export interface Details {
   years?: Fact;
   pay?: Fact;
   contact?: Contact;
+  /** Who could tell you more or refer you */
+  ask: Fact[];
 }
 export interface Opening extends Details {
   /** The first post on the page that offers it. Stays the same while more posts come. */
@@ -25,13 +27,13 @@ export interface Opening extends Details {
   id: string;
   by?: string;
   ageMinutes?: number;
-  /** How many posts say exactly the same */
+  /** How many posts share the same job, or say exactly the same */
   posts: number;
   /** What you asked about and it does not say */
   unsaid: string[];
 }
 /** What the rules need to know about a post. */
-export interface OpeningPost extends PostFacts { lines: string; name?: string; jobUrl?: string }
+export interface OpeningPost extends PostFacts { lines: string; name?: string; degree?: string; jobUrl?: string }
 
 const MAX_VALUE = 80;
 const PICTURES = /(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200d|\ufe0f|\u20e3)+/gu;
@@ -42,6 +44,9 @@ const trim = (value: string) => {
   const text = value.replace(/#(?=\p{L})/gu, '').replace(/\s+/g, ' ').replace(/^[\s:|,;.\-•·>#]+|[\s:|,;\-•·!.]+$/g, '').trim();
   return /\([^)]*$/.test(text) ? text.replace(/\s*\([^)]*$/, '') : text;
 };
+
+/** LinkedIn writes some titles twice, once for screen readers. */
+const once = (value: string) => (value.length % 2 === 0 && value.slice(0, value.length / 2) === value.slice(value.length / 2) ? value.slice(0, value.length / 2) : value);
 
 interface Line { text: string; raw: string }
 const quote = (line: Line) => (line.raw.length > 160 ? `${line.raw.slice(0, 157)}…` : line.raw);
@@ -221,6 +226,27 @@ function readContact(lines: Line[], post: OpeningPost): Contact | undefined {
   return undefined;
 }
 
+// ---- Who to ask ----
+
+const LEGAL = /[\s,.]+(?:inc|llc|ltd|limited|pvt|private|corp|corporation|gmbh|plc|llp)\.?$/i;
+/** Whether a headline says someone works at this company now: "Engineer @ Acme" or "Engineer at Acme", not "ex-Engineer @ Acme". */
+export function worksAt(headline: string, company: string): boolean {
+  let name = tidy(company);
+  while (LEGAL.test(name)) name = name.replace(LEGAL, '');
+  if (name.length < 2) return false;
+  const at = new RegExp(String.raw`(?:@|(?<![\p{L}\p{N}])at)\s*${literal(name)}(?![\p{L}\p{N}])`, 'iu');
+  return tidy(headline).split(/[|·•;]|,\s/).some((part) => at.test(part) && !/\b(?:ex|former(?:ly)?|previous(?:ly)?|prev|past|incoming|intern(?:ed)? (?:20)?\d\d)\b/i.test(part));
+}
+function readAsk(post: OpeningPost, company: Fact | undefined, parts: string[]): Fact[] {
+  const found: Fact[] = [];
+  if (company && post.headline && post.name && worksAt(post.headline, company.value))
+    found.push({ value: `${post.name}${post.degree ? ` (${post.degree})` : ''}, who shared it, works there`, from: post.headline });
+  // LinkedIn says so itself, below the attached job.
+  const known = parts.slice(3).find((part) => /^\d[\d,]* (?:connections?|school alumni|alumni|company alumni)\b.*\bworks? here$/i.test(part));
+  if (known) found.push({ value: known.replace(/here$/i, 'there'), from: known });
+  return found;
+}
+
 // ---- Together ----
 
 const known = new WeakMap<object, Details>();
@@ -231,12 +257,13 @@ export function readDetails(post: OpeningPost): Details {
   const lines = post.lines.split('\n').map((raw) => ({ raw, text: tidy(raw) })).filter((line) => line.text);
   // LinkedIn draws an attached job as its title, company and place.
   const parts = (post.attached ?? '').split(' | ').filter(Boolean);
-  const attached = parts.length >= 2 ? parts.slice(0, 3).map((value) => ({ value: trim(value.split('(Verified job)').at(-1)!), from: post.attached! })) : [];
+  const attached = parts.length >= 2 ? parts.slice(0, 3).map((value) => ({ value: once(trim(value.split('(Verified job)').at(-1)!)), from: post.attached! })) : [];
   const company = readCompany(lines, attached);
   const roles = readRoles(lines, attached, company);
   const details: Details = {
     roles,
     company, place: readPlace(lines, attached), years: readYears(post, lines, roles.length === 1), pay: readPay(lines), contact: readContact(lines, post),
+    ask: readAsk(post, company, parts),
   };
   known.set(post, details);
   return details;
@@ -245,15 +272,16 @@ export function readDetails(post: OpeningPost): Details {
 /** Letters and numbers alone, so a copy with other pictures or spaces is the same. */
 const same = (text: string) => plain(text).toLowerCase().replace(/https?:\/\/\S+/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 const keyOf = (id: string, post: OpeningPost) => {
+  if (post.jobUrl) return post.jobUrl;
   const words = same(post.text);
-  return words.length < 40 && !post.jobUrl ? id : `${words} ${post.jobUrl ?? ''}`;
+  return words.length < 40 ? id : words;
 };
 
-/** Whether a post says enough to be worth a row. */
+/** Whether a post says enough to be worth a row. Most posts that do not name the employer are spam, or an agency's. */
 const isOpening = ({ roles, company, place, years, pay, contact }: Details) => 
-  roles.length > 0 || (!!(company ?? contact) && [company, place, years, pay, contact].filter(Boolean).length >= 2);
+  !!company && (roles.length > 0 || [place, years, pay, contact].some(Boolean));
 
-/** The openings in these posts, in the order of the page, with copies of a post as one. `vague` counts posts that offer a job but hardly say which. */
+/** The openings in these posts, in the order of the page, with copies of a post as one. `vague` counts posts that offer a job but do not name the employer. */
 export function listOpenings(posts: Iterable<[string, OpeningPost]>, s: Settings): { openings: Opening[]; vague: number } {
   const found = new Map<string, Opening>();
   let vague = 0;
@@ -271,6 +299,7 @@ export function listOpenings(posts: Iterable<[string, OpeningPost]>, s: Settings
       continue;
     }
     first.posts++;
+    first.ask = [...first.ask, ...details.ask.filter((a) => !first.ask.some((b) => b.value === a.value))];
     if ((post.ageMinutes ?? Infinity) < (first.ageMinutes ?? Infinity)) Object.assign(first, { id, by: post.name, ageMinutes: post.ageMinutes });
   }
   return { openings: [...found.values()], vague };

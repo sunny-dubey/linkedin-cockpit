@@ -26,6 +26,8 @@ export const isFeedPath = (path: string) => /^\/feed\/?($|(?!update|hashtag)[\w-
 export const isSearchPath = (path: string) => /^\/search\/results\/content\/?$/.test(path);
 /** Whether these results are sorted by Latest. */
 export const isNewestFirst = (url: { pathname: string; search: string }) => isSearchPath(url.pathname) && !!new URLSearchParams(url.search).get('sortBy')?.includes('date_posted');
+/** Whether these are only posts with a LinkedIn job attached. */
+export const isJobSearch = (url: { pathname: string; search: string }) => isSearchPath(url.pathname) && !!new URLSearchParams(url.search).get('contentType')?.includes('jobs');
 export const isFilteredPath = (path: string) => isFeedPath(path) || isSearchPath(path);
 export const findFeed = (doc: Document) => doc.querySelector<HTMLElement>(FEED);
 export const findCards = (doc: Document) => [...doc.querySelectorAll<HTMLElement>(CARD)];
@@ -136,6 +138,8 @@ export interface ReadPost extends PostFacts {
   author?: string;
   /** The author's name, as shown */
   name?: string;
+  /** How close the author is to you: 1st, 2nd or 3rd+ */
+  degree?: string;
   /** The text again, with its line ends. A line such as "Location: Pune" stops there. */
   lines: string;
   /** The attached LinkedIn job */
@@ -187,7 +191,7 @@ export function readCard(card: Element): ReadPost {
   const original = findOriginal(card, last);
   const job = findJob(card, last);
   return {
-    ...nothing, ...bar, author, headline, name: lines[nameAt]!.text,
+    ...nothing, ...bar, author, headline, name: lines[nameAt]!.text, degree: degree.match(/\b(?:1st|2nd|3rd\+?)/)?.[0],
     originalHeadline: original && readOriginalHeadline(lines, last, original),
     isSuggestion: false,
     isAd: nothing.isAd || promoted,

@@ -1,14 +1,14 @@
 /** Draws the pictures for the Chrome Web Store: the real extension on a made-up feed. */
 import { chromium, expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
-import { feedPage, JOB, LINK, repostBy, type FakePost } from '../tests/fixtures';
+import { feedPage, LINK, repostBy, type FakePost } from '../tests/fixtures';
 
 const POSTS: FakePost[] = [
   { id: 'a', name: 'Mira Kos', headline: 'Engineering Lead at Northwind', text: "We're hiring a Backend Engineer. You will own our event pipeline, in Go and Postgres. Remote in Europe.", reactions: '42', age: '3h' },
   { id: 'b', name: 'Brightly', page: true, promoted: 'Promoted', text: 'Grow your pipeline 10x with one simple trick.', reactions: '3', body: LINK },
   { id: 'c', name: 'Tom Hale', headline: 'Technical Recruiter at Contoso', text: 'New opening in Lisbon: Platform Engineer, 4+ years of experience. Send me your resume.', reactions: '18', age: '6h' },
   { id: 'd', name: 'Lee Park', headline: 'Speaker and coach', why: 'likes this', text: 'I woke up at 4 am for 30 days. Here is what it taught me about sales.', reactions: '1,204', age: '2d' },
-  { id: 'e', name: 'Priya Nair', headline: 'Founder at Fabrikam', text: 'Fabrikam is hiring its first designer to join our team of six. Details below.', reactions: '27', age: '9h', body: JOB },
+  { id: 'e', name: 'Priya Nair', headline: 'Founder at Fabrikam', text: 'Fabrikam is hiring its first designer to join our team of six. Details below.', reactions: '27', age: '9h', body: '<a href="/jobs/view/1/"><p>Product Designer</p><p>Fabrikam</p><p>Lisbon (Hybrid)</p><p>3 connections work here</p></a>' },
   { id: 'f', name: 'Jo Lind', headline: 'Staff Engineer', text: 'How we cut our build time from 20 minutes to 3, step by step.', reactions: '310', age: '1d' },
   { id: 'g', name: 'City Jobs', page: true, text: 'Great opportunity', body: repostBy('Talent Acquisition Specialist'), reactions: '8', age: '5h' },
 ];

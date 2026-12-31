@@ -19,12 +19,13 @@ Paste these into the developer dashboard. Pictures: `npm run store`. Package: `n
 >
 > • Role, company, place, experience, pay and how to apply, in one row
 > • The words from the post behind each detail, and "Not stated" when it doesn't say
-> • Copies of the same post in one row
+> • Who you could ask: whether the person who shared it works there, and how many of your connections do
+> • The same job in one row, however often it is shared
 > • More posts only when you ask for them
 >
 > It also filters your home feed and your searches for posts:
 >
-> • Find the newest hiring posts for a role with one button
+> • Find the newest posts with a real job attached with one button
 > • Show only posts that offer a job, whoever wrote them
 > • Show only jobs that fit your years of experience, places and skills
 > • Hide posts by recruiters, or show only those
@@ -53,4 +54,4 @@ Paste these into the developer dashboard. Pictures: `npm run store`. Package: `n
 
 ## Notes for the reviewer
 
-> A LinkedIn account is needed. Open linkedin.com/feed, click the extension's icon, then "Turn on Feed Cockpit". Type a role and press "Find hiring posts": the openings in the results are listed in the panel. Under Filters, "Show only hiring posts" and the other filters change the feed without a reload. The panel shows how many posts are showing.
+> A LinkedIn account is needed. Open linkedin.com/feed, click the extension's icon, then "Turn on Feed Cockpit". Type a role and press "Find openings": the openings in the results are listed in the panel. Under Filters, "Show only hiring posts" and the other filters change the feed without a reload. The panel shows how many posts are showing.

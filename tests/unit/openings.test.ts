@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 vi.mock('wxt/browser', () => ({ browser: {} }));
-import { listOpenings, readDetails, type OpeningPost } from '../../lib/openings';
+import { listOpenings, readDetails, worksAt, type OpeningPost } from '../../lib/openings';
 import { DEFAULTS } from '../../lib/settings';
 
 const post = (lines: string, more: Partial<OpeningPost> = {}): OpeningPost => ({ isAd: false, isSuggestion: false, isActivity: false, types: ['text'], text: lines.replace(/\n/g, ' '), lines, ...more });
@@ -55,19 +55,31 @@ describe('how to apply', () => {
 });
 
 describe('the list', () => {
-  const long = "We're hiring: Data Analyst\nLocation: Pune\nSend your resume to jobs@acme.test today";
+  const long = "We're hiring: Data Analyst\nCompany: Acme\nLocation: Pune\nSend your resume to jobs@acme.test today";
   const list = (posts: OpeningPost[], settings = {}) => listOpenings(posts.map((p, i): [string, OpeningPost] => [`p${i}`, p]), { ...DEFAULTS, ...settings });
   test('copies are one, and the newest is shown', () => {
     const { openings } = list([post(long, { ageMinutes: 60, name: 'A' }), post(`🚀 ${long}!!`, { ageMinutes: 5, name: 'B' }), post(long.replace('Pune', 'Delhi'), { ageMinutes: 1 })]);
     expect(openings.map((o) => [o.key, o.id, o.by, o.posts])).toEqual([['p0', 'p1', 'B', 2], ['p2', 'p2', undefined, 1]]);
   });
   test('leaves out what is hidden, no job, or hardly says anything', () => {
-    expect(list([post('Five resume tips'), post('We are hiring! DM me'), post(long, { isAd: true })])).toEqual({ openings: [], vague: 1 });
+    expect(list([post('Five resume tips'), post("We're hiring: Data Analyst\nLocation: Pune\nEmail jobs@acme.test"), post(long, { isAd: true })])).toEqual({ openings: [], vague: 1 });
     expect(list([post(`${long}\nExperience: 8+ years`)], { useFit: true, myYears: 2 }).openings).toHaveLength(0);
     expect(list([post(long)], { useFit: true, myYears: 2 }).openings[0]!.unsaid).toEqual(['years']);
   });
+  test('the same LinkedIn job is one row, with everyone you can ask', () => {
+    const job = { hasJob: true, jobUrl: 'https://www.linkedin.com/jobs/view/1', attached: 'SRE | Acme Inc. | Oslo | 4 connections work here' };
+    const { openings } = list([post('Join us', { ...job, name: 'Ann', degree: '2nd', headline: 'SRE @ Acme' }), post('Great role', { ...job, name: 'Bo', headline: 'Coach' })]);
+    expect(openings).toHaveLength(1);
+    expect(openings[0]).toMatchObject({ posts: 2, ask: [{ value: 'Ann (2nd), who shared it, works there', from: 'SRE @ Acme' }, { value: '4 connections work there' }] });
+  });
+  test('a job title that LinkedIn writes twice', () => expect(read('Join us', { attached: 'Data AnalystData Analyst | Acme | Oslo' }).roles).toEqual(['Data Analyst']));
   test('gives the same answer every time', () => {
     const make = () => list([post(long), post(`${long}\nSalary: 4 LPA`)]);
     expect(make()).toEqual(make());
   });
+});
+
+describe('works at', () => {
+  test.each([['Backend Engineer · Java · Building Scalable Systems @ Loyalty Juggernaut', 'Loyalty Juggernaut'], ['Engineer at Acme | ex-Google', 'Acme Pvt. Ltd.'], ['Engineer @Acme', 'Acme'], ['CTO at C3.ai', 'C3.ai']])('%s', (headline, company) => expect(worksAt(headline, company)).toBe(true));
+  test.each([['Engineer @Aindra | ex-SDE @NATS', 'NATS'], ['Former engineer at Acme', 'Acme'], ['Engineer at Acmetric', 'Acme'], ['I look at Acme-like things', 'Metal'], ['Acme fan', 'Acme'], ['Great at sales', 'Sal']])('not: %s, %s', (headline, company) => expect(worksAt(headline, company)).toBe(false));
 });

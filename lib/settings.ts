@@ -175,7 +175,7 @@ export interface LiveCount {
   total: number;
   warning?: string;
   openings: (Opening & { checked: boolean })[];
-  /** Posts that offer a job but hardly say which */
+  /** Posts that offer a job but do not name the employer, or say nothing else */
   vague: number;
   /** Whether more posts are on their way */
   waiting: boolean;

@@ -21,7 +21,7 @@ const LABEL = /\b(?:experience|exp|yoe)(?: (?:required|needed|level|range))?\s*[
 const LABELLED = new RegExp(String.raw`${SPAN}\s*(years?|yrs?|yoe|months?)?`, 'gi');
 const FRESH = /\b(?:freshers?|fresh graduates?)\b/i;
 const ENTRY = /\bentry[- ]level\b/i;
-const NOT_FRESH = /\b(?:no|not(?: for)?|except) freshers?\b|\bfreshers?,? (?:please )?(?:do not|don't|excuse|cannot|can't|need not)\b/i;
+const NOT_FRESH = /\b(?:no|not(?: for)?|except) freshers?\b|\bfreshers?,? (?:please )?(?:do not|don't|excuse|cannot|can't|need not)\b|\bfreshers?\W+(?:and |or )?(?:(?:working|experienced) )?professionals?\b/i;
 const FRESH_YEARS: Range = [0, 1];
 const ENTRY_YEARS: Range = [0, 2];
 /** In a sentence it needs a "+", a range, or words such as "of experience", as "5 years ago" is not a requirement. */

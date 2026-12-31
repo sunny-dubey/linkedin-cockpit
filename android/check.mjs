@@ -18,7 +18,7 @@ const posts = [
   { id: 'eng', name: 'Mira Kos', headline: 'Backend Engineer', text: 'Queues explained', reactions: '1,247', comments: '13' },
   { id: 'rec', name: 'Tom Hale', headline: 'Technical Recruiter @ Acme', text: 'We are hiring!', reactions: '4' },
   { id: 'ad', name: 'Brand', text: 'Buy now', page: true, promoted: 'Promoted' },
-  { id: 'job', name: 'Ada Lin', headline: 'Engineer', text: 'We are hiring!<br>Role: Platform Engineer<br>Experience: 8+ years' },
+  { id: 'job', name: 'Ada Lin', headline: 'Engineer', text: 'We are hiring!<br>Role: Platform Engineer<br>Company: Northwind<br>Experience: 8+ years' },
   { id: 'vid', name: 'Vik Rao', headline: 'SRE', text: 'Watch', body: f.VIDEO },
   ...Array.from({ length: 6 }, (_, i) => ({ id: `n${i}`, name: `Person ${i}`, headline: 'Engineer', text: 'Hello' })),
 ];

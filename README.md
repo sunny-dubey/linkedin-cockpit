@@ -2,13 +2,13 @@
 
 A short list of the job openings in your LinkedIn posts, and filters for the rest. Not made by or connected to LinkedIn. A Chrome extension and an Android app that list the openings in the posts you see, and hide the posts you don't want. It is the LinkedIn sibling of Social Cockpit. There is no server and no tracking.
 
-## Find hiring posts
+## Find openings
 
-Type a role and press **Find hiring posts**. It opens LinkedIn's own search for posts, newest first, and your filters work on the results. This is where the freshest openings are: a feed has few posts from the past hour.
+Type a role and press **Find openings**. It opens LinkedIn's own search for posts with a LinkedIn job attached, newest first. Searching all posts brought mostly spam and people looking for work. Your filters work on the results, except **Only recruiters**, as these jobs are mostly shared by people who work there.
 
 ## Openings
 
-The panel lists each opening in the posts that fit your filters: role, company, place, years of experience, pay and how to apply. Copies of the same post are one row. You can see the words each detail came from, go to the post, and check openings off. When all are checked, the round is finished. More posts are only looked for when you press **Check more posts**.
+The panel lists each opening in the posts that fit your filters: role, company, place, years of experience, pay, how to apply and who you could ask: the person who shared it, if their headline says they work there, and how many of your connections do. Posts that don't name the employer are counted, not listed. The same job shared twice is one row. You can see the words each detail came from, go to the post, and check openings off. When all are checked, the round is finished. More posts are only looked for when you press **Check more posts**.
 
 The details are read by fixed rules, so the same post always gives the same row. What a post doesn't say clearly is left as "Not stated". English only, not the words inside a picture, and the rules can be wrong, so check the post before you apply. The list is gone when you close or refresh LinkedIn.
 
@@ -23,7 +23,7 @@ They work on your home feed and in searches for posts.
 | Show only hiring posts | Posts that offer a job, whoever wrote them: "we're hiring", "send your resume", the lines of a job ad, or an attached job. English only |
 | Show only jobs that fit me | Compares your years of experience, places and skills with what a job post asks for. One job in the post that fits is enough. A post that leaves something out stays, marked "Not stated". English only, and not the words inside a picture |
 | Recruiters | Everyone, hide or only: people whose headline says recruiter, talent acquisition, staffing, HR and similar |
-| Date posted | From the past 30 minutes to the past week, or any number of minutes, hours or days. For the newest posts, use **Find hiring posts**, or set **Sort by** on your feed to **Recent** |
+| Date posted | From the past 30 minutes to the past week, or any number of minutes, hours or days. For the newest posts, use **Find openings**, or set **Sort by** on your feed to **Recent** |
 | Words in the post | Words to hide, or words that must be there |
 | Reactions | At least 10, 50, 100 or 500 |
 | More filters: headline | The same as words, for what people say they do |

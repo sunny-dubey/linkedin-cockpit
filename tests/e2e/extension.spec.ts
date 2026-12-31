@@ -293,13 +293,14 @@ test('the button opens a search in the LinkedIn tab, or in a new tab', async () 
   await panel.getByLabel('Role').fill('go engineer');
   await panel.screenshot({ path: 'test-results/panel-find.png', fullPage: true });
   await panel.getByLabel('Role').press('Enter');
-  await expect.poll(() => new URL(page.url()).searchParams.get('keywords')).toBe('hiring go engineer');
+  await expect.poll(() => new URL(page.url()).searchParams.get('keywords')).toBe('go engineer');
+  expect(new URL(page.url()).searchParams.get('contentType')).toBe('"jobs"');
   expect(new URL(page.url()).searchParams.get('datePosted')).toBe('"past-24h"');
   await expect.poll(visible).toEqual(['new', 'tips', 'rec']);
   await expect(panel.getByLabel('Role')).toHaveValue('go engineer');
   // Another site in front. A real new tab would leave the made-up LinkedIn.
   await panel.evaluate(() => { const w = globalThis as any; w.chrome.tabs.query = async () => [{ id: 999_999 }]; w.chrome.tabs.create = async ({ url }: { url: string }) => { w.opened = url; }; });
-  await panel.getByRole('button', { name: 'Find hiring posts' }).click();
+  await panel.getByRole('button', { name: 'Find openings' }).click();
   await expect.poll(() => panel.evaluate(() => (globalThis as any).opened)).toBe(page.url());
   await panel.reload();
   await expect(panel.getByLabel('Role')).toHaveValue('go engineer');
@@ -314,7 +315,7 @@ test('lists the openings, takes you to them, and ends', async () => {
     { id: 'copy', name: 'Tom', text: `🚀 ${pune}`, age: '20m' },
     { id: 'b', name: 'Ann', text: 'Contoso is hiring!<br>Role: Platform Engineer<br>Apply here: https://jobs.contoso.test/1', age: '1d' },
     { id: 'thin', name: 'Jo', text: 'We are hiring! DM me' },
-  ], [[{ id: 'late', name: 'Kim', text: 'Hiring: Data Analyst<br>Location: Remote', age: '2d' }]], true);
+  ], [[{ id: 'late', name: 'Kim', text: 'Hiring: Data Analyst<br>Company: Fabrikam<br>Location: Remote', age: '2d' }]], true);
   await start();
   const panel = await context.newPage();
   await panel.setViewportSize({ width: 380, height: 900 });
@@ -325,10 +326,10 @@ test('lists the openings, takes you to them, and ends', async () => {
   await expect(rows).toHaveCount(2);
   const first = rows.nth(0);
   await expect(first.getByRole('heading')).toHaveText('Backend Engineer');
-  for (const text of ['Northwind', 'Pune (Hybrid)', '1–3 years', '₹14-18 LPA', 'jobs@northwind.test', 'By Tom · 20m ago · same text in 2 posts']) await expect(first).toContainText(text);
+  for (const text of ['Northwind', 'Pune (Hybrid)', '1–3 years', '₹14-18 LPA', 'jobs@northwind.test', 'By Tom · 20m ago · shared in 2 posts']) await expect(first).toContainText(text);
   await expect(rows.nth(1).locator('.unsaid')).toHaveCount(3);
   await expect(panel.locator('.end')).toContainText("2 openings left in 9 posts");
-  await expect(panel.locator('.end')).toContainText("1 more post mentions hiring, but doesn't say enough to list.");
+  await expect(panel.locator('.end')).toContainText("1 more post mentions hiring, but doesn't name the employer or the job.");
   await first.getByText('Words from the post').click();
   await expect(first.locator('blockquote').first()).toHaveText('Position: Backend Engineer');
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -358,6 +359,30 @@ test('lists the openings, takes you to them, and ends', async () => {
   // The filters count here too.
   await set({ useFit: true, myYears: 9 });
   await expect(rows).toHaveCount(1);
+});
+
+test('in a search for jobs, lists what colleagues share, also with only recruiters on', async () => {
+  const job = (company: string, more = '') => `<a href="/jobs/view/${company.length}/"><p>Backend Engineer</p><p>${company}</p><p>Pune (Hybrid)</p>${more}</a>`;
+  html = searchPage([
+    { id: 'in', name: 'Mira', headline: 'Java · Building systems @ Northwind', text: 'Come work with me', body: job('Northwind', '<p>4 connections work here</p>') },
+    { id: 'out', name: 'Lee', headline: 'Coach', text: 'Great role', body: job('Contoso') },
+  ]);
+  await start({ recruiters: 'only' });
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 900 });
+  await panel.goto(`chrome-extension://${new URL((await worker()).url()).host}/sidepanel.html`);
+  await panel.evaluate(() => { const { tabs } = (globalThis as any).chrome; const real = tabs.query.bind(tabs); tabs.query = async () => (await real({})).slice(1, 2); });
+  await page.goto(`${SEARCH}&contentType=%22jobs%22`);
+  await expect.poll(visible).toEqual(['in', 'out']);
+  const rows = panel.locator('.opening');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator('.ask span')).toHaveText([/^Mira.*, who shared it, works there$/, '4 connections work there']);
+  await expect(rows.nth(1).locator('.ask')).toHaveCount(0);
+  await expect(panel.getByText("isn't used here")).toBeVisible();
+  await panel.screenshot({ path: 'test-results/panel-ask.png', fullPage: true });
+  // Everywhere else it still counts.
+  await page.goto(SEARCH);
+  await expect(panel.locator('.live')).toHaveText('0 of 2 posts shown');
 });
 
 test('a repost counts as from both people', async () => {

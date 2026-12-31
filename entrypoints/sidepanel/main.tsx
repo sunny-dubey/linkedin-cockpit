@@ -214,7 +214,7 @@ function Age(p: { value: number | null; onChange: (minutes: number | null) => vo
         <button type="button" aria-pressed={!!own} onClick={() => own || choose(toSpan(p.value ?? 2 * HOUR))}>Custom</button>
       </div>
       {own && <OwnAge span={own} onChange={choose} />}
-      {p.value !== null && p.value < DAY && <p>Few posts in your feed are this new. <b>Find hiring posts</b> shows the newest first. Or set <b>Sort by</b> to <b>Recent</b> on your feed, again after each refresh.</p>}
+      {p.value !== null && p.value < DAY && <p>Few posts in your feed are this new. <b>Find openings</b> shows the newest first. Or set <b>Sort by</b> to <b>Recent</b> on your feed, again after each refresh.</p>}
     </section>
   );
 }
@@ -241,13 +241,14 @@ function FindJobs({ settings, onRole }: { settings: Settings; onRole: (role: str
   };
   return (
     <form class="card find" onSubmit={find}>
-      <h2>Find hiring posts</h2>
+      <h2>Find openings</h2>
       <label class="words">
         <span>Role</span>
         <input type="text" name="role" placeholder="backend engineer" maxLength={100} enterKeyHint="search" {...field} />
       </label>
-      <button type="submit">Find hiring posts</button>
-      <p>Searches LinkedIn for the newest posts. The openings in them are listed below.</p>
+      <button type="submit">Find openings</button>
+      <p>Searches LinkedIn for posts with a real job attached, newest first.{settings.recruiters === 'only' && <> <b>Only recruiters</b> isn't used here, as colleagues share jobs too.</>}</p>
+      {settings.maxAgeMinutes !== null && settings.maxAgeMinutes < DAY && <p>Your date filter hides posts older than {settings.maxAgeMinutes < HOUR ? `${settings.maxAgeMinutes} minutes` : `${Math.floor(settings.maxAgeMinutes / HOUR)} ${settings.maxAgeMinutes < 2 * HOUR ? 'hour' : 'hours'}`}. Few jobs are shared that fast, so try 24 hours.</p>}
     </form>
   );
 }
@@ -276,17 +277,18 @@ function CopyEmail({ email }: { email: string }) {
 }
 
 function OpeningRow({ row, tell }: { row: Row; tell: (order: Order) => void }) {
-  const { company, place, years, pay, contact } = row;
+  const { company, place, years, pay, contact, ask } = row;
   const facts: [string, { value: string } | undefined][] = [['Company', company], ['Place', place], ['Experience', years], ['Pay', pay]];
-  const words = [...new Set([...row.roles, company, place, years, pay, contact].flatMap((f) => f?.from ?? []))];
+  const words = [...new Set([...row.roles, company, place, years, pay, contact, ...ask].flatMap((f) => f?.from ?? []))];
   return (
     <article class="opening" aria-label={titleOf(row)}>
       <h3>{titleOf(row)}</h3>
       <dl>
         {facts.map(([name, f]) => <div key={name}><dt>{name}</dt><dd class={f ? undefined : 'unsaid'}>{f?.value ?? 'Not stated'}</dd></div>)}
+        {ask.length > 0 && <div class="ask"><dt>Ask</dt><dd>{ask.map((a) => <span key={a.value}>{a.value}</span>)}</dd></div>}
         {contact?.kind === 'email' && <div><dt>Email</dt><dd>{contact.value}</dd></div>}
       </dl>
-      <p>{[row.by && `By ${row.by}`, row.ageMinutes !== undefined && ago(row.ageMinutes), row.posts > 1 && `same text in ${row.posts} posts`].filter(Boolean).join(' · ')}</p>
+      <p>{[row.by && `By ${row.by}`, row.ageMinutes !== undefined && ago(row.ageMinutes), row.posts > 1 && `shared in ${row.posts} posts`].filter(Boolean).join(' · ')}</p>
       <div class="acts">
         {contact?.kind === 'email' && <CopyEmail email={contact.value} />}
         {contact && contact.kind !== 'email' && (
@@ -321,7 +323,7 @@ function Openings({ live, tell }: { live: LiveCount; tell: (order: Order) => voi
         {left.length ? <h2>{format(left.length)} {left.length === 1 ? 'opening' : 'openings'} left in {posts}</h2>
           : <h2>{count ? "You've finished this round" : `No openings in ${posts}`}</h2>}
         {!left.length && <p>{count ? `${posts} read, ${format(count)} ${count === 1 ? 'opening' : 'openings'} checked. You can stop here.` : 'Check more posts, or loosen your filters.'}</p>}
-        {live.vague > 0 && <p>{format(live.vague)} more {live.vague === 1 ? 'post mentions' : 'posts mention'} hiring, but {live.vague === 1 ? "doesn't" : "don't"} say enough to list.</p>}
+        {live.vague > 0 && <p>{format(live.vague)} more {live.vague === 1 ? 'post mentions' : 'posts mention'} hiring, but {live.vague === 1 ? "doesn't" : "don't"} name the employer or the job.</p>}
         {more}
       </div>
       {checked.length > 0 && (

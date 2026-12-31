@@ -1,7 +1,7 @@
 import './style.css';
 import { browser } from 'wxt/browser';
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { cardId, countParts, findCards, findFeed, findMore, findScroller, isFilteredPath, isNewestFirst, isSearchPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
+import { cardId, countParts, findCards, findFeed, findMore, findScroller, isFilteredPath, isJobSearch, isNewestFirst, isSearchPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
 import { listOpenings } from '../../lib/openings';
 import { createPacer, roomFor } from '../../lib/pacer';
 import {
@@ -45,7 +45,8 @@ export default defineContentScript({
     }
     if (ctx.isInvalid) return;
 
-    let settings = DEFAULTS;
+    let chosen = DEFAULTS;
+    let settings = DEFAULTS; // what you chose, as it applies to this page
     let ready = false;
     let me: string | undefined;
     let warning: string | undefined; // shown in the panel
@@ -68,6 +69,8 @@ export default defineContentScript({
     let tip: { size: number; text: string } | undefined;
     const pacer = createPacer(MAX_HIDDEN_ALONE);
 
+    /** Jobs are mostly shared by people who work there, so in a search for them "only recruiters" would hide nearly all. */
+    const forPage = (s: typeof DEFAULTS) => (isJobSearch(location) && s.recruiters === 'only' ? { ...s, recruiters: 'all' as const } : s);
     const onFeed = () => isFilteredPath(location.pathname);
     const currentTip = () => {
       if (tip?.size !== met.size) {
@@ -109,6 +112,7 @@ export default defineContentScript({
       if (import.meta.env.PHONE && !page.hasAttribute(PHONE)) page.setAttribute(PHONE, '');
       if (page.hasAttribute(WAIT) === ready) page.toggleAttribute(WAIT, !ready);
       if (!ready || !onFeed()) return;
+      settings = forPage(chosen);
       me = readMe(document) ?? me;
       const now = findFeed(document)?.dataset.testid;
       if (now && now !== tab) {
@@ -265,8 +269,8 @@ export default defineContentScript({
     const stop = onSettings((changed) => {
       clearTimeout(timer);
       timer = ctx.setTimeout(() => {
-        if (sameSettings(changed, settings)) return;
-        settings = changed;
+        if (sameSettings(changed, chosen)) return;
+        chosen = changed;
         if (ready) again();
       }, ready ? APPLY_DELAY_MS : 0);
     });
@@ -280,7 +284,8 @@ export default defineContentScript({
     });
 
     try {
-      settings = await loadSettings();
+      chosen = await loadSettings();
+      settings = forPage(chosen);
     } finally {
       ready = true;
       scan();
