@@ -22,3 +22,6 @@ function matcher(words: string): RegExp | null {
   return found;
 }
 export const hasAny = (text: string, words: string) => matcher(words)?.test(plain(text)) ?? false;
+
+/** A word as it stands inside a pattern. */
+export const literal = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

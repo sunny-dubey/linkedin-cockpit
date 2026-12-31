@@ -52,11 +52,13 @@ describe('words', () => {
 });
 
 describe('shouldShow', () => {
-  test('by default hides only ads and suggestions', () => {
+  test('by default hides nothing, and ads and suggestions when asked', () => {
     expect(shows({}, {})).toBe(true);
     expect(shows({ isActivity: true, headline: undefined, reactions: undefined }, {})).toBe(true);
-    expect(shows({ isAd: true }, {})).toBe(false);
-    expect(shows({ isSuggestion: true }, {})).toBe(false);
+    expect(shows({ isAd: true }, {})).toBe(true);
+    expect(shows({ isAd: true }, { hideAds: true })).toBe(false);
+    expect(shows({ isSuggestion: true }, {})).toBe(true);
+    expect(shows({ isSuggestion: true }, { hideAds: true })).toBe(false);
   });
   test('headline', () => {
     expect(shows({ headline: 'Technical Recruiter' }, { recruiters: 'hide' })).toBe(false);
@@ -107,17 +109,17 @@ test('the tip names the filter that hides the most', () => {
 });
 describe('finding hiring posts', () => {
   const asked = (role: string, maxAgeMinutes: number | null = null) => new URL(searchUrl({ role, maxAgeMinutes }));
-  test('searches for the role, newest first', () => {
+  test('searches for posts with a job attached for the role, newest first', () => {
     const url = asked('  backend   engineer ');
     expect(url.origin + url.pathname).toBe('https://www.linkedin.com/search/results/content/');
-    expect(Object.fromEntries(url.searchParams)).toEqual({ keywords: 'hiring backend engineer', sortBy: '"date_posted"' });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ keywords: 'backend engineer', contentType: '"jobs"', sortBy: '"date_posted"' });
     expect(isFilteredPath(url.pathname)).toBe(true);
     expect(asked('').searchParams.get('keywords')).toBe('hiring');
   });
   test('what you type stays part of the words', () => {
     const url = asked('C# & C++ "lead"?x=1#y');
-    expect(url.searchParams.get('keywords')).toBe('hiring C# & C++ "lead"?x=1#y');
-    expect([url.hash, [...url.searchParams.keys()]]).toEqual(['', ['keywords', 'sortBy']]);
+    expect(url.searchParams.get('keywords')).toBe('C# & C++ "lead"?x=1#y');
+    expect([url.hash, [...url.searchParams.keys()]]).toEqual(['', ['keywords', 'contentType', 'sortBy']]);
   });
   test('asks for the shortest time that has all you want', () => {
     expect([null, 15, 1440, 1441, 10_080, 20_000, 43_200, 50_000].map((age) => asked('x', age).searchParams.get('datePosted')))

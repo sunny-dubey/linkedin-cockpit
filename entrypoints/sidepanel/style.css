@@ -95,6 +95,33 @@ section.card + section.card { border-top: 1px solid var(--line); }
 .find .words { margin: 8px 0; animation: none; }
 .find button { width: 100%; }
 .find p { margin: 8px 0 0; animation: none; }
+.views { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.views button { flex: 1; min-height: 32px; border: 0; border-radius: 4px; background: none; color: var(--medium); font-weight: 600; cursor: pointer; }
+.views button:hover { background: var(--hover); }
+.views [aria-pressed='true'] { background: var(--green); color: #fff; }
+.openings { display: grid; gap: 8px; }
+.opening { padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.opening h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
+.opening dl { margin: 0 0 8px; }
+.opening dl div { display: flex; gap: 8px; }
+.opening dt { flex: 0 0 80px; color: var(--quiet); }
+.opening dd { margin: 0; overflow-wrap: anywhere; }
+.opening .ask span { display: block; color: light-dark(var(--green), #4cc38a); font-weight: 600; }
+.opening .unsaid { color: var(--quiet); font-style: italic; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+:is(.acts, .end) button { min-height: 32px; padding: 4px 12px; border: 0; border-radius: 16px; background: none; box-shadow: inset 0 0 0 1px var(--blue); color: var(--blue); font-weight: 600; cursor: pointer; }
+:is(.acts, .end) button:hover { background: var(--hover); box-shadow: inset 0 0 0 2px var(--blue); }
+.acts .main { background: var(--blue); color: var(--on-blue); }
+.acts .main:hover { background: color-mix(in srgb, var(--blue) 80%, #000); }
+.opening summary { color: var(--quiet); font-size: 12px; cursor: pointer; }
+.opening blockquote { margin: 8px 0 0; padding-left: 8px; border-left: 2px solid var(--line); color: var(--medium); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.end p { margin-top: 4px; }
+.end button { margin-top: 12px; }
+.end.done h2 { color: light-dark(var(--green), #4cc38a); }
+.put { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.put span { flex: 1; }
+.put .link { margin: 0 -8px 0 0; }
+.fine { padding: 0 16px; }
 .welcome { display: grid; gap: 12px; padding: 16px; }
 .welcome h2 { font-size: 20px; line-height: 25px; }
 .welcome p { color: var(--text); font-size: 14px; line-height: 20px; }
@@ -115,3 +142,7 @@ footer { padding: 8px 16px 16px; color: var(--quiet); font-size: 12px; text-alig
 .phone .more[open] summary { margin-bottom: 0; }
 .phone .mix button { min-height: 40px; padding: 8px 16px; border-radius: 20px; }
 .phone :is(.words input, .own input, .own select) { min-height: 44px; font-size: 16px; }
+
+.phone .views button { min-height: 44px; font-size: 16px; }
+.phone :is(.acts, .end) button { min-height: 40px; padding: 8px 16px; border-radius: 20px; }
+.phone .opening summary { padding: 8px 0; }

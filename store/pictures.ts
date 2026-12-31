@@ -1,14 +1,14 @@
 /** Draws the pictures for the Chrome Web Store: the real extension on a made-up feed. */
 import { chromium, expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
-import { feedPage, JOB, LINK, repostBy, type FakePost } from '../tests/fixtures';
+import { feedPage, LINK, repostBy, type FakePost } from '../tests/fixtures';
 
 const POSTS: FakePost[] = [
   { id: 'a', name: 'Mira Kos', headline: 'Engineering Lead at Northwind', text: "We're hiring a Backend Engineer. You will own our event pipeline, in Go and Postgres. Remote in Europe.", reactions: '42', age: '3h' },
   { id: 'b', name: 'Brightly', page: true, promoted: 'Promoted', text: 'Grow your pipeline 10x with one simple trick.', reactions: '3', body: LINK },
   { id: 'c', name: 'Tom Hale', headline: 'Technical Recruiter at Contoso', text: 'New opening in Lisbon: Platform Engineer, 4+ years of experience. Send me your resume.', reactions: '18', age: '6h' },
   { id: 'd', name: 'Lee Park', headline: 'Speaker and coach', why: 'likes this', text: 'I woke up at 4 am for 30 days. Here is what it taught me about sales.', reactions: '1,204', age: '2d' },
-  { id: 'e', name: 'Priya Nair', headline: 'Founder at Fabrikam', text: 'Fabrikam is hiring its first designer to join our team of six. Details below.', reactions: '27', age: '9h', body: JOB },
+  { id: 'e', name: 'Priya Nair', headline: 'Founder at Fabrikam', text: 'Fabrikam is hiring its first designer to join our team of six. Details below.', reactions: '27', age: '9h', body: '<a href="/jobs/view/1/"><p>Product Designer</p><p>Fabrikam</p><p>Lisbon (Hybrid)</p><p>3 connections work here</p></a>' },
   { id: 'f', name: 'Jo Lind', headline: 'Staff Engineer', text: 'How we cut our build time from 20 minutes to 3, step by step.', reactions: '310', age: '1d' },
   { id: 'g', name: 'City Jobs', page: true, text: 'Great opportunity', body: repostBy('Talent Acquisition Specialist'), reactions: '8', age: '5h' },
 ];
@@ -18,8 +18,8 @@ const LOOK = `body{background:#f4f2ee;font:15px/21px system-ui}main{height:100vh
 .card>a[href^="/jobs"],.card>a[href*="example.com"]{display:block;margin-top:8px;padding:10px 12px;border:1px solid #e0dfdc;border-radius:8px}figure{margin:0}`;
 
 const SHOTS: [string, string, object][] = [
-  ['1-hiring', 'Show only the posts that offer a job', { onlyHiring: true }],
-  ['2-ads', 'Hide ads, suggestions and other noise', { hideActivity: true }],
+  ['1-openings', 'A short list of openings, not an endless feed', { onlyHiring: true }],
+  ['2-hiring', 'Show only the posts that offer a job', { onlyHiring: true }],
   ['3-words', 'Look for the words that matter to you', { useWords: true, wordsOnly: 'engineer, go', maxAgeMinutes: 1440 }],
   ['4-fit', 'Show the jobs that fit you', { onlyHiring: true, useFit: true, myYears: 5, myPlaces: 'Lisbon', myRemote: true, mySkills: 'go, kubernetes' }],
 ];
@@ -35,14 +35,15 @@ test('pictures', async () => {
   const sheet = await context.newPage();
   await sheet.setViewportSize({ width: 1280, height: 800 });
   for (const [name, title, settings] of SHOTS) {
-    await worker.evaluate((s) => (globalThis as any).chrome.storage.local.set({ agreed: true, settings: s }), settings);
+    await worker.evaluate((s) => (globalThis as any).chrome.storage.local.set({ agreed: 2, settings: s }), settings);
     await feed.goto('https://www.linkedin.com/feed/');
     await expect(feed.locator('[data-linkedin-cockpit-hidden]').first()).toBeAttached();
     const shown = await feed.locator('.card:visible').count();
     await panel.goto(`chrome-extension://${new URL(worker.url()).host}/sidepanel.html`);
-    // The panel is in a tab of its own here, so it cannot ask the feed for its count.
-    await panel.evaluate(([n, all]) => setInterval(() => { document.querySelector('.live')!.textContent = `${n} of ${all} posts shown`; }, 20), [shown, POSTS.length]);
-    await panel.waitForTimeout(400);
+    // The panel is in a tab of its own here, so it is told which tab has the feed.
+    await panel.evaluate(() => { const { tabs } = (globalThis as any).chrome; const real = tabs.query.bind(tabs); tabs.query = async () => (await real({})).slice(1, 2); });
+    if (name !== '1-openings') await panel.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(panel.locator('.live')).toHaveText(`${shown} of ${POSTS.length} posts shown`);
     if (name === '4-fit') await panel.getByText('Show only jobs that fit me').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     if (name === '3-words') await panel.getByText('Filter by words').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const [left, right] = [await feed.screenshot(), await panel.screenshot()].map((b) => `data:image/png;base64,${b.toString('base64')}`);

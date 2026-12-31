@@ -26,6 +26,8 @@ export const isFeedPath = (path: string) => /^\/feed\/?($|(?!update|hashtag)[\w-
 export const isSearchPath = (path: string) => /^\/search\/results\/content\/?$/.test(path);
 /** Whether these results are sorted by Latest. */
 export const isNewestFirst = (url: { pathname: string; search: string }) => isSearchPath(url.pathname) && !!new URLSearchParams(url.search).get('sortBy')?.includes('date_posted');
+/** Whether these are only posts with a LinkedIn job attached. */
+export const isJobSearch = (url: { pathname: string; search: string }) => isSearchPath(url.pathname) && !!new URLSearchParams(url.search).get('contentType')?.includes('jobs');
 export const isFilteredPath = (path: string) => isFeedPath(path) || isSearchPath(path);
 export const findFeed = (doc: Document) => doc.querySelector<HTMLElement>(FEED);
 export const findCards = (doc: Document) => [...doc.querySelectorAll<HTMLElement>(CARD)];
@@ -123,17 +125,25 @@ function readBar(card: Element): Pick<PostFacts, 'reactions'> | undefined {
 }
 
 /** The text of a post without its "… more" button. LinkedIn puts all of the text on the page, also the part you do not see yet. */
-function wordsOf(el: Element): string {
+function wordsOf(el: Element, lineEnd = ' '): string {
   const copy = el.cloneNode(true) as Element;
   for (const button of copy.querySelectorAll('button')) button.remove();
   // Or the last word of a line and the first of the next would be read as one.
-  for (const br of copy.querySelectorAll('br')) br.replaceWith(' ');
+  for (const br of copy.querySelectorAll('br')) br.replaceWith(lineEnd);
   return copy.textContent ?? '';
 }
 
 export interface ReadPost extends PostFacts {
   /** The address of the author's profile, such as /in/asha */
   author?: string;
+  /** The author's name, as shown */
+  name?: string;
+  /** How close the author is to you: 1st, 2nd or 3rd+ */
+  degree?: string;
+  /** The text again, with its line ends. A line such as "Location: Pune" stops there. */
+  lines: string;
+  /** The attached LinkedIn job */
+  jobUrl?: string;
   /** Whether everything has arrived. LinkedIn can draw a post in steps. */
   complete: boolean;
 }
@@ -158,8 +168,9 @@ export function readCard(card: Element): ReadPost {
   const lines = [...card.querySelectorAll('p')].filter((p) => !p.closest(COMMENTS)).map((el) => ({ el, text: clean(el.textContent) }));
   const bar = readBar(card);
   const nameAt = lines.findIndex(({ el, text }) => text && authorOf(el));
-  const text = clean([...card.querySelectorAll(TEXT)].filter((el) => !el.closest(COMMENTS)).map(wordsOf).join(' '));
-  const nothing = { isAd: !!card.querySelector(AD_SIGNS), isActivity: false, text, types: [], complete: !!bar };
+  const text = clean([...card.querySelectorAll(TEXT)].filter((el) => !el.closest(COMMENTS)).map((el) => wordsOf(el)).join(' '));
+  const written = [...card.querySelectorAll(TEXT)].filter((el) => !el.closest(COMMENTS)).map((el) => wordsOf(el, '\n')).join('\n').split('\n').map(clean).filter(Boolean).join('\n');
+  const nothing = { isAd: !!card.querySelector(AD_SIGNS), isActivity: false, text, lines: written, types: [], complete: !!bar };
   // Without buttons to react it is not a post, such as "Recommended for you".
   if (!bar || nameAt < 0) return { ...nothing, isSuggestion: !bar && lines.length > 0 };
 
@@ -180,7 +191,7 @@ export function readCard(card: Element): ReadPost {
   const original = findOriginal(card, last);
   const job = findJob(card, last);
   return {
-    ...nothing, ...bar, author, headline,
+    ...nothing, ...bar, author, headline, name: lines[nameAt]!.text, degree: degree.match(/\b(?:1st|2nd|3rd\+?)/)?.[0],
     originalHeadline: original && readOriginalHeadline(lines, last, original),
     isSuggestion: false,
     isAd: nothing.isAd || promoted,
@@ -188,6 +199,7 @@ export function readCard(card: Element): ReadPost {
     // Whatever the post inside it has.
     types: reposted || original ? ['repost'] : readTypes(card, last),
     hasJob: !!job,
+    jobUrl: job && `https://www.linkedin.com${path(job)!.pathname}`,
     attached: job && !job.closest(TEXT) ? clean([...job.querySelectorAll('p')].map((p) => p.textContent).join(' | ')) || clean(job.textContent) : undefined,
     ageMinutes: ageAt >= 0 ? readAge(under[ageAt]!.text) : undefined,
   };

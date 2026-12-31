@@ -14,7 +14,7 @@ describe('years of experience', () => {
     ['Experience: Freshers to 4 Years', [[0, 4]]], ['Experience: Freshers Only', [[0, 1]]], ['Experience: Entry level', [[0, 2]]], ['Experience: Freshers / 0–6 months', [[0, 0.5], [0, 1]]],
     ['Experience: 7–11 Years Duration: 6 Months', [[7, 11]]], ['Experience: Senior-Level', []],
     ['with 1–3 years of experience in the', [[1, 3]]], ['Requirements: 5+ years in Backend, 2+ years as a Tech Lead', [[5, Infinity], [2, Infinity]]], ['Minimum 6 years of experience', [[6, Infinity]]],
-    ['a role for freshers', [[0, 1]]], ['We need seniors, no freshers', []], ['ETL Developer – 5+ Years | Noida', [[5, Infinity]]],
+    ['a role for freshers', [[0, 1]]], ['We need seniors, no freshers', []], ['Perfect for Students, Freshers & Professionals.', []], ['ETL Developer – 5+ Years | Noida', [[5, Infinity]]],
     ['I joined 5 years ago', []], ['Growing for the past 10 years', []], ['We bring 30 years of experience', []], ['A 2 years bond', []], ['Aged 18-25 years', []], ['2026 batch, ₹12 LPA', []], ['Queues explained', []],
   ])('%s', (text, found) => expect(years(text)).toEqual(found));
 

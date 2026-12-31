@@ -2,7 +2,9 @@
 declare const Cockpit: {
   load(): string;
   save(json: string): void;
-  count(id: number): void;
+  ask(id: number, message: string): void;
+  hide(): void;
+  outside(url: string): void;
   isOpen(): boolean;
   open(url: string): void;
   version(): string;
@@ -36,14 +38,17 @@ export const browser = {
   // There is one "tab": the LinkedIn page behind the panel.
   tabs: {
     query: async () => [{ id: 1 }],
-    sendMessage: () =>
+    sendMessage: (_id: number, message: { cockpit?: string } | string) =>
       new Promise((resolve) => {
         // The panel keeps running while it is closed. Leave the feed alone then, to save battery.
         if (!Cockpit.isOpen()) return resolve(lastAnswer);
         waiting.set(++lastId, resolve);
-        Cockpit.count(lastId);
+        Cockpit.ask(lastId, JSON.stringify(message));
+        // The panel covers the post it goes to.
+        if (typeof message === 'object' && message.cockpit === 'show') Cockpit.hide();
       }),
     update: async (_id: number, { url }: { url: string }) => Cockpit.open(url),
+    create: async ({ url }: { url: string }) => (new URL(url).hostname === 'www.linkedin.com' ? Cockpit.open(url) : Cockpit.outside(url)),
   },
   runtime: { getManifest: () => ({ version: Cockpit.version() }) },
 };

@@ -632,15 +632,27 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void count(int id) {
+        public void ask(int id, String message) {
+            // Quoted, so the message can only be text to the page.
             runOnUiThread(() -> feed.evaluateJavascript(
-                    "window.__linkedinCockpit?window.__linkedinCockpit.count():null",
+                    "window.__linkedinCockpit?window.__linkedinCockpit.ask(JSON.parse(" + JSONObject.quote(message) + ")):null",
                     answer -> panel.evaluateJavascript("linkedinCockpitReply(" + id + "," + answer + ")", null)));
         }
 
         @JavascriptInterface
         public boolean isOpen() {
             return panelOpen;
+        }
+
+        @JavascriptInterface
+        public void hide() {
+            runOnUiThread(() -> showPanel(false));
+        }
+
+        /** Opens a page of another site, such as a form to apply, in the browser. */
+        @JavascriptInterface
+        public void outside(String url) {
+            runOnUiThread(() -> openOutside(Uri.parse(url)));
         }
 
         /** Shows a LinkedIn page, such as a search for posts, in place of the feed. */
