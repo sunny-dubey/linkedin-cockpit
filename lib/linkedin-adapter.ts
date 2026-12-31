@@ -24,6 +24,8 @@ const AD_SIGNS = 'img[src*="/ads-"], a[href*="li_fat_id="]';
 export const isFeedPath = (path: string) => /^\/feed\/?($|(?!update|hashtag)[\w-]+\/?$)/.test(path);
 /** The results of a search for posts. They are drawn like the feed. */
 export const isSearchPath = (path: string) => /^\/search\/results\/content\/?$/.test(path);
+/** Whether these results are sorted by Latest. */
+export const isNewestFirst = (url: { pathname: string; search: string }) => isSearchPath(url.pathname) && !!new URLSearchParams(url.search).get('sortBy')?.includes('date_posted');
 export const isFilteredPath = (path: string) => isFeedPath(path) || isSearchPath(path);
 export const findFeed = (doc: Document) => doc.querySelector<HTMLElement>(FEED);
 export const findCards = (doc: Document) => [...doc.querySelectorAll<HTMLElement>(CARD)];

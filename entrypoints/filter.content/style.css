@@ -4,6 +4,9 @@
 /* In search an empty row after each post keeps them apart. */
 [data-testid='lazy-column'] > div:has(> div > div > [data-linkedin-cockpit-hidden='gone']:only-child),
 [data-testid='lazy-column'] > div:has(> div > div > [data-linkedin-cockpit-hidden='gone']:only-child) + div:empty { display: none !important; }
+/* The last result of a search. LinkedIn loads more when it comes near. */
+[data-linkedin-cockpit-hidden='end'] { height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; visibility: hidden !important; }
+[data-linkedin-cockpit-hidden='end'] * { visibility: hidden !important; }
 /* Keeps its height, so LinkedIn does not rush to load more posts. */
 [data-linkedin-cockpit-hidden='space'], [data-linkedin-cockpit-hidden='space'] * { visibility: hidden !important; }
 /* At the end of the feed, the browser would stay pinned to the end as posts are added, and LinkedIn would never stop. */

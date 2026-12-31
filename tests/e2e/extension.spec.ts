@@ -190,12 +190,35 @@ test('filters a search for posts, without gaps, and starts over for the next one
   await expect.poll(total).toEqual([true, 1, 1]);
 });
 
+test('keeps loading results while the last one is hidden, and stops at posts that are too old', async () => {
+  const batch = (from: number, minutes: number, text: string) => [0, 1, 2].map((i): FakePost => ({ id: `s${from + i}`, name: 'N', text, age: minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h` }));
+  const more = Array.from({ length: 30 }, (_, i) => batch(3 * (i + 1), (i + 1) * 5, i === 3 ? 'We are hiring' : 'A tip'));
+  html = searchPage(batch(0, 1, 'A tip'), more);
+  await start({ onlyHiring: true, maxAgeMinutes: 60 });
+  await page.goto(`${SEARCH}&sortBy=%22date_posted%22`);
+  const notice = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(notice).toContainText('3 new posts fit your filters');
+  await expect(notice).toContainText('The rest are older than you asked for. Try turning off Show only hiring posts.');
+  expect(await visible()).toEqual(['s12', 's13', 's14']);
+  const loads = await page.evaluate(() => (window as any).loads);
+  expect(loads).toBeLessThan(17); // an hour is 12 batches
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as any).loads)).toBe(loads);
+  expect(await page.evaluate(() => { const main = document.querySelector('main')!; const last = document.querySelector('#ps14')!.getBoundingClientRect(); return main.scrollHeight - main.scrollTop - last.bottom; })).toBeLessThan(400); // no blank space below
+  // Asking for older posts goes on from there.
+  await set({ onlyHiring: true, maxAgeMinutes: 1440 });
+  await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(loads);
+  // Sorted by Top, a new post can still come.
+  await start({ onlyHiring: true, maxAgeMinutes: 60 });
+  await page.goto(SEARCH);
+  await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(17);
+  await expect(notice).not.toContainText('older than you asked');
+});
+
 test('presses Load more in a search, and leaves other searches alone', async () => {
   html = searchPage(JOBS, [[{ id: 'late', name: 'E', text: 'We are hiring', age: '30m' }]], true);
   await start({ onlyHiring: true });
   await page.goto(SEARCH);
-  await expect.poll(visible).toEqual(['new', 'tag', 'old', 'rec']);
-  await page.evaluate(() => { const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
   await expect.poll(visible).toEqual(['new', 'tag', 'old', 'rec', 'late']);
   await page.goto('https://www.linkedin.com/search/results/people/?keywords=hiring');
   await expect.poll(visible).toHaveLength(5);

@@ -36,7 +36,7 @@ Your own posts always show in your feed. So does a post whose details can't be r
 
 - LinkedIn's User Agreement forbids software that changes how its site looks or works. Use this at your own risk: LinkedIn could restrict an account.
 - LinkedIn can change its page at any time and break this. `lib/linkedin-adapter.ts` is the place to fix it.
-- It never likes, follows, posts or sends requests of its own. Hiding posts does make LinkedIn load more, so it pauses after 60 hidden posts until you press **Look for more**.
+- It never likes, follows, posts or sends requests of its own. Hiding posts does make LinkedIn load more, so it pauses after 60 hidden posts until you press **Look for more**. A search sorted by Latest stops as soon as its posts are older than your date limit.
 - Ads are recognised in several languages. "Reposted this" is only recognised in English.
 - In the Android app and in narrow windows, LinkedIn ends the feed with a "Load more" button. This presses it for you as you get near, and asks for a refresh before the phone runs out of memory (about 55 posts with 2 GB, a few hundred with 8 GB). The app also hides the news and games boxes, which would sit below the feed.
 

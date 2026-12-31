@@ -120,14 +120,16 @@ export function isHiring(post: PostFacts): boolean {
 
 // ---- Deciding ----
 
+/** Ages are rounded down, so "1d" is not within the past 24 hours, but "23h" is. */
+export const isTooOld = (p: PostFacts, s: Settings) => s.maxAgeMinutes !== null && p.ageMinutes !== undefined && p.ageMinutes >= s.maxAgeMinutes;
+
 /** Each reason to hide a post, with what to say when it hides too much. A count or age we could not read is not held against a post. */
 const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = [
   { tip: 'Try showing posts by recruiters too.', hides: (p, s) => s.recruiters === 'hide' && byRecruiter(p) },
   { tip: 'Try showing posts by everyone, not only recruiters.', hides: (p, s) => s.recruiters === 'only' && !byRecruiter(p) },
   { tip: 'Try turning off Show only hiring posts.', hides: (p, s) => s.onlyHiring && !isHiring(p) },
   { tip: 'Try turning off Hide network activity.', hides: (p, s) => s.hideActivity && p.isActivity },
-  // Ages are rounded down, so "1d" is not within the past 24 hours, but "23h" is.
-  { tip: 'Try allowing older posts, or sort by Recent on your feed or Latest in search.', hides: (p, s) => s.maxAgeMinutes !== null && p.ageMinutes !== undefined && p.ageMinutes >= s.maxAgeMinutes },
+  { tip: 'Try allowing older posts, or sort by Recent on your feed or Latest in search.', hides: isTooOld },
   { tip: 'Try fewer words to hide in posts.', hides: (p, s) => s.useWords && hasAny(p.text, s.wordsHide) },
   { tip: 'Try more words to look for in posts.', hides: (p, s) => s.useWords && wordList(s.wordsOnly).length > 0 && !hasAny(p.text, s.wordsOnly) },
   { tip: 'Try allowing fewer reactions.', hides: (p, s) => s.minReactions !== null && p.reactions !== undefined && p.reactions < s.minReactions },
@@ -146,9 +148,9 @@ export function shouldShow(post: PostFacts, s: Settings): boolean {
 }
 
 /** The one filter that, on its own, hides the most of these posts. */
-export function suggestChange(posts: PostFacts[], s: Settings): string {
+export function suggestChange(posts: PostFacts[], s: Settings, otherwise = 'Try turning off a filter.'): string {
   let best = 0;
-  let tip = 'Try turning off a filter.';
+  let tip = otherwise;
   for (const rule of RULES) {
     // Posts that only this rule hides come back if it goes, so they count far more than those others hide too.
     let score = 0;

@@ -23,6 +23,8 @@ export function createPacer(limit: number) {
     },
     /** Takes back the space of a post. Only the end of the feed needs any, to keep LinkedIn from loading more. */
     close(id: string) { places.set(id, 'gone'); },
+    /** Nothing further down can fit. */
+    pause() { paused = true; },
     /** You scrolled or tapped, so someone is there. */
     active() { if (!paused) since = 0; },
     /** Closes the gaps, so LinkedIn loads more. */

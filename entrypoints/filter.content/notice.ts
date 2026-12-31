@@ -4,6 +4,7 @@ export type Notice =
   | { kind: 'searching'; found: number; checked: number }
   | { kind: 'stuck' }
   | { kind: 'empty'; checked: number; tip: string }
+  | { kind: 'done'; found: number; tip: string }
   | { kind: 'full'; found: number; checked: number }
   | { kind: 'paused'; found: number; checked: number; tip: string };
 
@@ -39,6 +40,7 @@ export function say(notice: Notice): [string, string] {
   if (notice.kind === 'searching') return ['Looking for posts that fit…', `${n(notice.checked)} checked, ${n(notice.found)} found`];
   if (notice.kind === 'stuck') return ["LinkedIn isn't sending more posts", 'Check your internet connection, or refresh the feed.'];
   if (notice.kind === 'full') return [`${n(notice.found)} of ${n(notice.checked)} posts shown`, 'LinkedIn runs out of memory if more load at once. Refreshing starts again from the top, so many posts will be the same.'];
+  if (notice.kind === 'done') return [`${notice.found ? n(notice.found) : 'No'} new ${notice.found === 1 ? 'post fits' : 'posts fit'} your filters`, `The rest are older than you asked for. ${notice.tip}`.trim()];
   const found = notice.kind === 'paused' ? notice.found : 0;
   return [`${found ? n(found) : 'None'} of ${n(notice.checked)} posts ${found === 1 ? 'fits' : 'fit'} your filters`, notice.tip];
 }
@@ -94,7 +96,9 @@ export function createNotice(onMore: () => void, onEdit?: () => void) {
       spin.hidden = notice.kind !== 'searching';
       more.hidden = notice.kind !== 'paused';
       const restart = notice.kind === 'full' || notice.kind === 'stuck';
-      refresh.hidden = !restart;
+      refresh.hidden = !restart && notice.kind !== 'done';
+      write(refresh, notice.kind === 'done' ? 'Search again' : 'Refresh feed');
+      refresh.className = notice.kind === 'done' && edit ? '' : 'main';
       if (edit) edit.hidden = restart;
       actions.hidden = notice.kind === 'searching' || [...actions.children].every((el) => (el as HTMLElement).hidden);
     },
