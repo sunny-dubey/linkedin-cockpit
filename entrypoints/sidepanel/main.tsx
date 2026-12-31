@@ -3,6 +3,7 @@ import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import logo from '../../assets/icon.svg?inline';
+import { searchUrl } from '../../lib/search';
 import {
   agree, COUNT_REQUEST, hasAgreed, loadSettings, onAgreed, onSettings, resetFilters, sameSettings, saveSettings, TYPE_KEYS, TYPE_NAMES,
   type LiveCount, type Settings,
@@ -91,7 +92,7 @@ function Summary({ live }: { live: LiveCount | null }) {
     <div class="card summary">
       <p class="live">{status}</p>
       {counts && <div class="meter" aria-hidden="true"><span style={{ width: `${(live.shown / live.total) * 100}%` }} /></div>}
-      {live && !live.feed && <p>Go to your home feed to see your filters at work.</p>}
+      {live && !live.feed && <p>Your filters work on your home feed and in searches for posts.</p>}
       {live?.feed && live.warning && <p role="status" class="warning">{live.warning}</p>}
     </div>
   );
@@ -206,8 +207,41 @@ function Age(p: { value: number | null; onChange: (minutes: number | null) => vo
         <button type="button" aria-pressed={!!own} onClick={() => own || choose(toSpan(p.value ?? 2 * HOUR))}>Custom</button>
       </div>
       {own && <OwnAge span={own} onChange={choose} />}
-      {p.value !== null && p.value < DAY && <p>LinkedIn puts top posts first, and few are this new. On your feed, set <b>Sort by</b> to <b>Recent</b>. LinkedIn goes back to Top when you refresh.</p>}
+      {p.value !== null && p.value < DAY && <p>Few posts in your feed are this new. <b>Find hiring posts</b> shows the newest first. Or set <b>Sort by</b> to <b>Recent</b> on your feed, again after each refresh.</p>}
     </section>
+  );
+}
+
+/** Opens a page in the LinkedIn tab in front of you, or in a new tab when that is another site. */
+async function openPage(url: string) {
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    // Only LinkedIn answers. This way the extension needs no permission to see your other tabs.
+    await browser.tabs.sendMessage(tab!.id!, COUNT_REQUEST);
+    await browser.tabs.update(tab!.id!, { url });
+  } catch {
+    await browser.tabs.create({ url });
+  }
+}
+
+function FindJobs({ settings, onRole }: { settings: Settings; onRole: (role: string) => void }) {
+  const field = useDraft(settings.role, onRole);
+  const find = (e: Event) => {
+    e.preventDefault();
+    const role = String(new FormData(e.currentTarget as HTMLFormElement).get('role') ?? '').trim();
+    onRole(role);
+    void openPage(searchUrl({ ...settings, role }));
+  };
+  return (
+    <form class="card find" onSubmit={find}>
+      <h2>Find hiring posts</h2>
+      <label class="words">
+        <span>Role</span>
+        <input type="text" name="role" placeholder="backend engineer" maxLength={100} enterKeyHint="search" {...field} />
+      </label>
+      <button type="submit">Find hiring posts</button>
+      <p>Searches LinkedIn for the newest posts. Your filters work there too.{!settings.onlyHiring && <> To hide posts that only mention hiring, turn on <b>Show only hiring posts</b>.</>}</p>
+    </form>
   );
 }
 
@@ -262,6 +296,7 @@ function App() {
       <Top onReset={sameSettings(s, resetFilters(s)) ? undefined : () => update(resetFilters(s))} />
       <main>
         <Summary live={live} />
+        <FindJobs settings={s} onRole={(role) => update({ role })} />
         <div class="card">
           <h2>Clean up your feed</h2>
           <Switch icon="Ads" label="Hide ads and suggestions" checked={s.hideAds} onChange={(hideAds) => update({ hideAds })} />

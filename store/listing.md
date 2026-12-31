@@ -15,8 +15,9 @@ Paste these into the developer dashboard. Pictures: `npm run store`. Package: `n
 
 > See the LinkedIn posts you came for.
 >
-> Filter your home feed from a panel beside it:
+> Filter your home feed and your searches for posts from a panel beside them:
 >
+> • Find the newest hiring posts for a role with one button
 > • Hide ads and "Recommended for you" boxes
 > • Show only posts that offer a job, whoever wrote them
 > • Hide posts by recruiters, or show only those
@@ -34,10 +35,10 @@ Paste these into the developer dashboard. Pictures: `npm run store`. Package: `n
 
 ## Privacy
 
-- **Single purpose:** Filters the posts in the user's LinkedIn home feed.
+- **Single purpose:** Filters the posts in the user's LinkedIn home feed and post search.
 - **storage:** Saves the user's filter settings, and that they agreed to filtering, on their device.
 - **sidePanel:** Shows the filters beside the feed.
-- **Host access, www.linkedin.com:** Reads the posts in the home feed to decide which to show, and hides the others. It runs on no other site.
+- **Host access, www.linkedin.com:** Reads the posts in the home feed and in post search results to decide which to show, and hides the others. It runs on no other site.
 - **Remote code:** No. All code is in the package.
 - **Data used:** Personally identifiable information (names and headlines of post authors) and website content (posts). Both are processed only on the device, and never collected, sent or saved.
 - **Certify:** data is not sold, not used for anything but the single purpose, and not used for credit or lending. All three are true.

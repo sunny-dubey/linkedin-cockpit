@@ -89,11 +89,14 @@ section.card + section.card { border-top: 1px solid var(--line); }
 .words input::placeholder { color: var(--quiet); opacity: 1; }
 .words input:hover { border-color: var(--text); }
 .words input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+.find .words { margin: 8px 0; animation: none; }
+.find button { width: 100%; }
+.find p { margin: 8px 0 0; animation: none; }
 .welcome { display: grid; gap: 12px; padding: 16px; }
 .welcome h2 { font-size: 20px; line-height: 25px; }
 .welcome p { color: var(--text); font-size: 14px; line-height: 20px; }
-.welcome button { min-height: 40px; margin-top: 4px; border: 0; border-radius: 20px; background: var(--blue); color: var(--on-blue); font-size: 16px; font-weight: 600; cursor: pointer; }
-.welcome button:hover { background: color-mix(in srgb, var(--blue) 80%, #000); }
+:is(.welcome, .find) button { min-height: 40px; margin-top: 4px; border: 0; border-radius: 20px; background: var(--blue); color: var(--on-blue); font-size: 16px; font-weight: 600; cursor: pointer; }
+:is(.welcome, .find) button:hover { background: color-mix(in srgb, var(--blue) 80%, #000); }
 footer { padding: 8px 16px 16px; color: var(--quiet); font-size: 12px; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

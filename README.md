@@ -2,7 +2,13 @@
 
 Your LinkedIn feed, your rules. Not made by or connected to LinkedIn. A Chrome extension and an Android app that hide the posts you don't want. It is the LinkedIn sibling of Social Cockpit. There is no server and no tracking.
 
+## Find hiring posts
+
+Type a role and press **Find hiring posts**. It opens LinkedIn's own search for posts, newest first, and your filters work on the results. This is where the freshest openings are: a feed has few posts from the past hour.
+
 ## Filters
+
+They work on your home feed and in searches for posts.
 
 | Filter | What it does |
 |---|---|
@@ -10,7 +16,7 @@ Your LinkedIn feed, your rules. Not made by or connected to LinkedIn. A Chrome e
 | Hide network activity | Posts you only see because someone liked, commented on or follows something |
 | Show only hiring posts | Posts that offer a job, whoever wrote them: "we're hiring", "send your resume", the lines of a job ad, or an attached job. English only |
 | Recruiters | Everyone, hide or only: people whose headline says recruiter, talent acquisition, staffing, HR and similar |
-| Date posted | From the past 30 minutes to the past week, or any number of minutes, hours or days. For the newest posts, also set **Sort by** on LinkedIn to **Recent** |
+| Date posted | From the past 30 minutes to the past week, or any number of minutes, hours or days. For the newest posts, use **Find hiring posts**, or set **Sort by** on your feed to **Recent** |
 | Words in the post | Words to hide, or words that must be there |
 | Reactions | At least 10, 50, 100 or 500 |
 | More filters: headline | The same as words, for what people say they do |
@@ -18,7 +24,7 @@ Your LinkedIn feed, your rules. Not made by or connected to LinkedIn. A Chrome e
 
 A repost counts as from both the person who shared it and the person who wrote it. The same post with the same filters always gets the same answer.
 
-Your own posts always show. So does a post whose details can't be read.
+Your own posts always show in your feed. So does a post whose details can't be read.
 
 ## Install
 

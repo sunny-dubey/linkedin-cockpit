@@ -8,8 +8,8 @@
  */
 import type { PostFacts, PostType } from './settings';
 
-/** The For you tab and the Network tab. style.css names them too. */
-const FEED = ':is([data-testid="mainFeed"], [data-testid="NetworkFeedListCollection"])';
+/** The For you tab, the Network tab and the results of a search for posts. style.css names them too. */
+const FEED = ':is([data-testid="mainFeed"], [data-testid="NetworkFeedListCollection"], [data-testid="lazy-column"])';
 export const CARD = `${FEED} [role="listitem"][componentkey^="update-card-focus"]`;
 const COMMENTS = '[data-testid*="commentList"]';
 const TEXT = '[data-testid="expandable-text-box"]';
@@ -22,6 +22,9 @@ const PROMOTED = /^(promoted|sponsored|anzeige|gesponsert|promocionado|patrocina
 const AD_SIGNS = 'img[src*="/ads-"], a[href*="li_fat_id="]';
 
 export const isFeedPath = (path: string) => /^\/feed\/?($|(?!update|hashtag)[\w-]+\/?$)/.test(path);
+/** The results of a search for posts. They are drawn like the feed. */
+export const isSearchPath = (path: string) => /^\/search\/results\/content\/?$/.test(path);
+export const isFilteredPath = (path: string) => isFeedPath(path) || isSearchPath(path);
 export const findFeed = (doc: Document) => doc.querySelector<HTMLElement>(FEED);
 export const findCards = (doc: Document) => [...doc.querySelectorAll<HTMLElement>(CARD)];
 /** Stays the same for a post for as long as the page is open. */
@@ -61,10 +64,10 @@ export function readCount(text: string): number {
 }
 
 const MINUTES: Record<string, number> = { s: 0, m: 1, h: 60, d: 1440, w: 10_080, mo: 43_800, y: 525_600, yr: 525_600 };
-/** "5h •" in minutes. A headline such as "3D Artist" is not an age. */
+/** "5h •" in minutes, also in "with Asha Rao • 5h •" when others are tagged. A headline such as "3D Artist" is not an age. */
 export function readAge(line: string): number | undefined {
   if (/^(?:just )?now\s*[•·]$/i.test(line)) return 0;
-  const match = line.match(/^(\d+)\s?(mo|yr|[smhdwy])\s*(?:$|[•·])/);
+  const match = line.match(/^(\d+)\s?(mo|yr|[smhdwy])\s*(?:$|[•·])/) ?? line.match(/^with .+ [•·] (\d+)\s?(mo|yr|[smhdwy])\s*[•·]/);
   return match ? Number(match[1]) * MINUTES[match[2]!]! : undefined;
 }
 

@@ -37,6 +37,8 @@ export interface Settings {
   hideActivity: boolean;
   onlyHiring: boolean;
   recruiters: (typeof RECRUITER_CHOICES)[number];
+  /** The job you look for, for the search button. It filters nothing by itself. */
+  role: string;
   /** null means any age */
   maxAgeMinutes: number | null;
   /** A filter that is off keeps its words but hides nothing. */
@@ -54,6 +56,7 @@ export interface Settings {
 const allOn = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, true])) as Record<K, boolean>;
 
 export const DEFAULTS: Settings = {
+  role: '',
   hideAds: true, hideActivity: false, onlyHiring: false, recruiters: 'all', maxAgeMinutes: null,
   useWords: false, wordsHide: '', wordsOnly: '',
   minReactions: null,
@@ -63,7 +66,7 @@ export const DEFAULTS: Settings = {
 
 /** Everything shows again, except ads. Your words are kept for the next time you turn their filter on. */
 export const resetFilters = (s: Settings): Settings => ({
-  ...DEFAULTS, headlineHide: s.headlineHide, headlineOnly: s.headlineOnly, wordsHide: s.wordsHide, wordsOnly: s.wordsOnly,
+  ...DEFAULTS, role: s.role, headlineHide: s.headlineHide, headlineOnly: s.headlineOnly, wordsHide: s.wordsHide, wordsOnly: s.wordsOnly,
 });
 
 // ---- Words ----
@@ -124,7 +127,7 @@ const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = 
   { tip: 'Try turning off Show only hiring posts.', hides: (p, s) => s.onlyHiring && !isHiring(p) },
   { tip: 'Try turning off Hide network activity.', hides: (p, s) => s.hideActivity && p.isActivity },
   // Ages are rounded down, so "1d" is not within the past 24 hours, but "23h" is.
-  { tip: 'Try allowing older posts, or set "Sort by" on your feed to Recent.', hides: (p, s) => s.maxAgeMinutes !== null && p.ageMinutes !== undefined && p.ageMinutes >= s.maxAgeMinutes },
+  { tip: 'Try allowing older posts, or sort by Recent on your feed or Latest in search.', hides: (p, s) => s.maxAgeMinutes !== null && p.ageMinutes !== undefined && p.ageMinutes >= s.maxAgeMinutes },
   { tip: 'Try fewer words to hide in posts.', hides: (p, s) => s.useWords && hasAny(p.text, s.wordsHide) },
   { tip: 'Try more words to look for in posts.', hides: (p, s) => s.useWords && wordList(s.wordsOnly).length > 0 && !hasAny(p.text, s.wordsOnly) },
   { tip: 'Try allowing fewer reactions.', hides: (p, s) => s.minReactions !== null && p.reactions !== undefined && p.reactions < s.minReactions },

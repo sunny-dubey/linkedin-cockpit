@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
 vi.mock('wxt/browser', () => ({ browser: {} }));
-import { isFeedPath, readAge, readCount } from '../../lib/linkedin-adapter';
+import { isFeedPath, isFilteredPath, readAge, readCount } from '../../lib/linkedin-adapter';
 import { createPacer, roomFor } from '../../lib/pacer';
+import { searchUrl } from '../../lib/search';
 import { DEFAULTS, hasAny, isHiring, isRecruiter, resetFilters, shouldShow, suggestChange, toSettings, TYPE_KEYS, type PostFacts, type Settings } from '../../lib/settings';
 
 const post = (p: Partial<PostFacts> = {}): PostFacts => ({
@@ -104,7 +105,38 @@ test('the tip names the filter that hides the most', () => {
   const s = { ...DEFAULTS, recruiters: 'hide' as const, minReactions: 100 };
   expect(suggestChange([post(), post(), post({ headline: 'Recruiter', reactions: 500 })], s)).toMatch(/reactions/);
 });
+describe('finding hiring posts', () => {
+  const asked = (role: string, maxAgeMinutes: number | null = null) => new URL(searchUrl({ role, maxAgeMinutes }));
+  test('searches for the role, newest first', () => {
+    const url = asked('  backend   engineer ');
+    expect(url.origin + url.pathname).toBe('https://www.linkedin.com/search/results/content/');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ keywords: 'hiring backend engineer', sortBy: '"date_posted"' });
+    expect(isFilteredPath(url.pathname)).toBe(true);
+    expect(asked('').searchParams.get('keywords')).toBe('hiring');
+  });
+  test('what you type stays part of the words', () => {
+    const url = asked('C# & C++ "lead"?x=1#y');
+    expect(url.searchParams.get('keywords')).toBe('hiring C# & C++ "lead"?x=1#y');
+    expect([url.hash, [...url.searchParams.keys()]]).toEqual(['', ['keywords', 'sortBy']]);
+  });
+  test('asks for the shortest time that has all you want', () => {
+    expect([null, 15, 1440, 1441, 10_080, 20_000, 43_200, 50_000].map((age) => asked('x', age).searchParams.get('datePosted')))
+      .toEqual([null, '"past-24h"', '"past-24h"', '"past-week"', '"past-week"', '"past-month"', '"past-month"', null]);
+  });
+  test('only searches for posts are filtered', () => {
+    expect(['/feed/', '/search/results/content/', '/search/results/content'].map(isFilteredPath)).toEqual([true, true, true]);
+    expect(['/search/results/people/', '/search/results/all/', '/jobs/search-results/', '/search/results/content/x', '/in/asha/'].map(isFilteredPath)).toEqual([false, false, false, false, false]);
+  });
+  test('the role filters nothing and survives a reset', () => {
+    expect(shows({}, { role: 'designer' })).toBe(true);
+    expect(resetFilters({ ...DEFAULTS, role: 'designer', onlyHiring: true })).toEqual({ ...DEFAULTS, role: 'designer' });
+  });
+});
+
 describe('date posted', () => {
+  test('a post that tags others has its age behind their names', () => {
+    expect(['with Asha Rao • 46m •', 'with Asha Rao and 3 others • 2d • Edited •', 'with 5 years of Go', 'with Go • 5 years', 'Engineer • 5y • Java'].map(readAge)).toEqual([46, 2880, undefined, undefined, undefined]);
+  });
   const passes = (limit: number, ...labels: string[]) => labels.map((label) => shows({ ageMinutes: readAge(label) }, { maxAgeMinutes: limit }));
   test('minutes and hours, as LinkedIn rounds them down', () => {
     expect(passes(30, '29m •', '30m •', '1h •', 'now •', '40s •')).toEqual([true, false, false, true, true]);
