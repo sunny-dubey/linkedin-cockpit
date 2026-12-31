@@ -52,11 +52,13 @@ describe('words', () => {
 });
 
 describe('shouldShow', () => {
-  test('by default hides only ads and suggestions', () => {
+  test('by default hides nothing, and ads and suggestions when asked', () => {
     expect(shows({}, {})).toBe(true);
     expect(shows({ isActivity: true, headline: undefined, reactions: undefined }, {})).toBe(true);
-    expect(shows({ isAd: true }, {})).toBe(false);
-    expect(shows({ isSuggestion: true }, {})).toBe(false);
+    expect(shows({ isAd: true }, {})).toBe(true);
+    expect(shows({ isAd: true }, { hideAds: true })).toBe(false);
+    expect(shows({ isSuggestion: true }, {})).toBe(true);
+    expect(shows({ isSuggestion: true }, { hideAds: true })).toBe(false);
   });
   test('headline', () => {
     expect(shows({ headline: 'Technical Recruiter' }, { recruiters: 'hide' })).toBe(false);

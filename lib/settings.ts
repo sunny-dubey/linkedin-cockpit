@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { offersJob } from './hiring';
 import { compare, PARTS, type Part } from './job';
+import type { Opening } from './openings';
 import { hasAny, plain, wordList } from './words';
 
 export { hasAny, wordList };
@@ -70,14 +71,14 @@ const allOn = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.
 export const DEFAULTS: Settings = {
   role: '',
   useFit: false, myYears: null, myPlaces: '', myRemote: false, mySkills: '',
-  hideAds: true, hideActivity: false, onlyHiring: false, recruiters: 'all', maxAgeMinutes: null,
+  hideAds: false, hideActivity: false, onlyHiring: false, recruiters: 'all', maxAgeMinutes: null,
   useWords: false, wordsHide: '', wordsOnly: '',
   minReactions: null,
   useHeadline: false, headlineHide: '', headlineOnly: '',
   types: allOn(TYPE_KEYS),
 };
 
-/** Everything shows again, except ads. Your words are kept for the next time you turn their filter on. */
+/** Everything shows again. Your words are kept for the next time you turn their filter on. */
 export const resetFilters = (s: Settings): Settings => ({
   ...DEFAULTS, role: s.role, myYears: s.myYears, myPlaces: s.myPlaces, myRemote: s.myRemote, mySkills: s.mySkills, headlineHide: s.headlineHide, headlineOnly: s.headlineOnly, wordsHide: s.wordsHide, wordsOnly: s.wordsOnly,
 });
@@ -173,9 +174,14 @@ export interface LiveCount {
   shown: number;
   total: number;
   warning?: string;
-  /** Whether each of the newest posts shows, oldest first */
-  posts: boolean[];
+  openings: (Opening & { checked: boolean })[];
+  /** Posts that offer a job but hardly say which */
+  vague: number;
+  /** Whether more posts are on their way */
+  waiting: boolean;
 }
+/** What you press in the panel, for the page to do. It answers with a new count. */
+export type Order = { cockpit: 'more' } | { cockpit: 'show'; id: string } | { cockpit: 'check'; key: string; on: boolean };
 
 // ---- Saving ----
 
@@ -199,12 +205,14 @@ export const saveSettings = (settings: Settings) => browser.storage.local.set({ 
 
 type Changes = Record<string, { newValue?: unknown }>;
 
+/** Goes up when posts are used for something new, so you are asked again. 2: also for the list of openings. */
+const AGREEMENT = 2;
 /** Whether you agreed to let the extension read your feed. Until then it reads nothing. The Android app does not ask. */
-export const hasAgreed = async () => !!import.meta.env.PHONE || (await browser.storage.local.get('agreed')).agreed === true;
-export const agree = () => browser.storage.local.set({ agreed: true });
+export const hasAgreed = async () => !!import.meta.env.PHONE || (await browser.storage.local.get('agreed')).agreed === AGREEMENT;
+export const agree = () => browser.storage.local.set({ agreed: AGREEMENT });
 export function onAgreed(cb: () => void) {
   const listener = (changes: Changes, area: string) => {
-    if (area !== 'local' || changes.agreed?.newValue !== true) return;
+    if (area !== 'local' || changes.agreed?.newValue !== AGREEMENT) return;
     browser.storage.onChanged.removeListener(listener);
     cb();
   };

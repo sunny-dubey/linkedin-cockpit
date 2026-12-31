@@ -18,7 +18,7 @@ const posts = [
   { id: 'eng', name: 'Mira Kos', headline: 'Backend Engineer', text: 'Queues explained', reactions: '1,247', comments: '13' },
   { id: 'rec', name: 'Tom Hale', headline: 'Technical Recruiter @ Acme', text: 'We are hiring!', reactions: '4' },
   { id: 'ad', name: 'Brand', text: 'Buy now', page: true, promoted: 'Promoted' },
-  { id: 'job', name: 'Ada Lin', headline: 'Engineer', text: 'We are hiring! Experience: 8+ years' },
+  { id: 'job', name: 'Ada Lin', headline: 'Engineer', text: 'We are hiring!<br>Role: Platform Engineer<br>Experience: 8+ years' },
   { id: 'vid', name: 'Vik Rao', headline: 'SRE', text: 'Watch', body: f.VIDEO },
   ...Array.from({ length: 6 }, (_, i) => ({ id: `n${i}`, name: `Person ${i}`, headline: 'Engineer', text: 'Hello' })),
 ];
@@ -49,7 +49,7 @@ try {
   // Start from the app's first settings, whatever was left on the phone, and put yours back at the end.
   panel = await pageOf('panel.html');
   before = await panel.evaluate(() => Cockpit.load());
-  await panel.evaluate(() => Cockpit.save('{}'));
+  await panel.evaluate(() => Cockpit.save('{"hideAds":true}'));
   await panel.reload();
   // The app's own page, with a made-up answer from LinkedIn.
   await feed.route('https://www.linkedin.com/feed/', (route) => route.fulfill({ contentType: 'text/html', body: f.feedPage(posts) }));
@@ -67,7 +67,18 @@ try {
   await wait(1200);
   await until(() => panel.evaluate(() => document.querySelector('.live')?.textContent), (t) => /shown/.test(t));
   check('the panel counts posts', /10 of 11 posts shown/.test(await panel.evaluate(() => document.querySelector('.live').textContent)), await panel.evaluate(() => document.querySelector('.live').textContent));
-  await panel.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Hide recruiters').click());
+  const press = (text) => panel.evaluate((t) => [...document.querySelectorAll('button')].find((b) => b.textContent === t).click(), text);
+  const rows = () => panel.evaluate(() => [...document.querySelectorAll('.opening h3')].map((h) => h.textContent));
+  const list = await until(rows, (v) => v.length > 0);
+  check('lists the openings', list.length > 0, list);
+  await shoot('openings');
+  await press('Go to post');
+  check('goes to the post, without the panel', (await until(() => panel.evaluate(() => Cockpit.isOpen()), (v) => v === false)) === false);
+  await wait(600);
+  adb('shell', 'input', 'tap', String(Math.round(40 * dp)), String(Math.round(h - (24 + 44) * dp)));
+  await until(() => panel.evaluate(() => Cockpit.isOpen()), (v) => v === true);
+  await press('Filters');
+  await press('Hide recruiters');
   now = await until(visible, (v) => !v.includes('rec'));
   check('hides recruiters from the panel', !now.includes('rec') && now.includes('eng'), now);
   await wait(600);

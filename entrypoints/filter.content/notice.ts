@@ -75,7 +75,7 @@ export function createNotice(onMore: () => void, onEdit?: () => void) {
   // The Android app catches this address and starts the page afresh, as a plain reload keeps the old feed in memory for a while.
   const refresh = button('Refresh feed', 'main', () => { if (import.meta.env.PHONE) location.href = 'linkedin-cockpit:refresh'; else location.reload(); });
   const edit = onEdit && button('Edit filters', 'main', onEdit);
-  const more = button('Look for more', '', onMore);
+  const more = button('Check more posts', '', onMore);
   box.append(spin, words, actions);
   root.append(box);
   const write = (el: Element, text: string) => { if (el.textContent !== text) el.textContent = text; };
@@ -94,7 +94,7 @@ export function createNotice(onMore: () => void, onEdit?: () => void) {
       const feed = findFeed(document)?.getBoundingClientRect();
       box.style.left = feed?.width ? `${Math.round(feed.left + feed.width / 2)}px` : '';
       spin.hidden = notice.kind !== 'searching';
-      more.hidden = notice.kind !== 'paused';
+      more.hidden = notice.kind !== 'paused' && notice.kind !== 'empty';
       const restart = notice.kind === 'full' || notice.kind === 'stuck';
       refresh.hidden = !restart && notice.kind !== 'done';
       write(refresh, notice.kind === 'done' ? 'Search again' : 'Refresh feed');

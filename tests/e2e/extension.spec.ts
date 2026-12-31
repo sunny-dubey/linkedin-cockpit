@@ -30,7 +30,8 @@ let page: Page;
 let html = '';
 const extension = resolve('.output/chrome-mv3');
 const worker = async () => context.serviceWorkers()[0] ?? context.waitForEvent('serviceworker');
-const set = async (settings: object) => (await worker()).evaluate((s) => (globalThis as any).chrome.storage.local.set({ settings: s }), settings);
+/** With ads hidden, which is off unless you turn it on. */
+const set = async (settings: object) => (await worker()).evaluate((s) => (globalThis as any).chrome.storage.local.set({ settings: s }), { hideAds: true, ...settings });
 const visible = () => page.locator('.card:visible').evaluateAll((all) => all.filter((c) => getComputedStyle(c).visibility === 'visible').map((c) => c.id.slice(1)));
 const without = (...ids: string[]) => ALL.filter((id) => !ids.includes(id));
 
@@ -42,7 +43,7 @@ test.beforeEach(async () => {
 });
 test.afterEach(() => context.close());
 const start = async (settings: object = {}) => {
-  await (await worker()).evaluate((s) => (globalThis as any).chrome.storage.local.set({ agreed: true, settings: s }), settings);
+  await (await worker()).evaluate((s) => (globalThis as any).chrome.storage.local.set({ agreed: 2, settings: s }), { hideAds: true, ...settings });
   await page.goto('https://www.linkedin.com/feed/');
 };
 
@@ -51,7 +52,10 @@ test('does nothing until you agree, and then starts without a reload', async () 
   await page.goto('https://www.linkedin.com/feed/');
   await page.waitForTimeout(400);
   expect(await visible()).toHaveLength(POSTS.length);
-  await (await worker()).evaluate(() => (globalThis as any).chrome.storage.local.set({ agreed: true }));
+  await (await worker()).evaluate(() => (globalThis as any).chrome.storage.local.set({ agreed: true, settings: { hideAds: true } })); // agreed to an older version
+  await page.waitForTimeout(400);
+  expect(await visible()).toHaveLength(POSTS.length);
+  await (await worker()).evaluate(() => (globalThis as any).chrome.storage.local.set({ agreed: 2 }));
   await expect.poll(visible).toEqual(ALL);
 });
 
@@ -131,6 +135,7 @@ test('filters by minutes, hours and days, also ones you type', async () => {
   const panel = await context.newPage();
   await panel.setViewportSize({ width: 380, height: 900 });
   await panel.goto(`chrome-extension://${new URL((await worker()).url()).host}/sidepanel.html`);
+  await panel.getByRole('button', { name: 'Filters', exact: true }).click();
   const button = (name: string) => panel.getByRole('button', { name, exact: true });
   for (const [name, count] of [['30 minutes', 2], ['1 hour', 3], ['3 hours', 5], ['24 hours', 6], ['3 days', 7], ['1 week', 8], ['Any time', 9]] as const) {
     await button(name).click();
@@ -151,6 +156,7 @@ test('filters by minutes, hours and days, also ones you type', async () => {
   await expect(panel.getByText('to Recent')).toBeVisible();
   await panel.screenshot({ path: 'test-results/panel-age.png', fullPage: true });
   await panel.reload();
+  await panel.getByRole('button', { name: 'Filters', exact: true }).click();
   await expect(panel.getByLabel('How many')).toHaveValue('15');
   await panel.getByRole('button', { name: 'Reset' }).click();
   await expect(panel.getByLabel('How many')).toHaveCount(0);
@@ -203,6 +209,7 @@ test('shows only jobs that fit you, and marks what a post leaves out', async () 
   const panel = await context.newPage();
   await panel.setViewportSize({ width: 380, height: 900 });
   await panel.goto(`chrome-extension://${new URL((await worker()).url()).host}/sidepanel.html`);
+  await panel.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.goto(SEARCH);
   await panel.getByRole('switch', { name: 'Show only jobs that fit me' }).click();
   expect(await visible()).toHaveLength(5); // nothing filled in yet
@@ -235,6 +242,12 @@ test('keeps loading results while the last one is hidden, and stops at posts tha
   await start({ onlyHiring: true, maxAgeMinutes: 60 });
   await page.goto(`${SEARCH}&sortBy=%22date_posted%22`);
   const notice = page.locator('linkedin-cockpit-notice [role=status]');
+  // Each round ends by itself, and you ask for the next.
+  for (let i = 0; i < 4 && (await notice.getAttribute('data-kind')) !== 'done'; i++) {
+    await expect(notice).toHaveAttribute('data-kind', /paused|done/, { timeout: 10_000 });
+    if ((await notice.getAttribute('data-kind')) === 'paused') await notice.getByRole('button', { name: 'Check more posts' }).click();
+    await page.waitForTimeout(500);
+  }
   await expect(notice).toContainText('3 new posts fit your filters');
   await expect(notice).toContainText('The rest are older than you asked for. Try turning off Show only hiring posts.');
   expect(await visible()).toEqual(['s12', 's13', 's14']);
@@ -249,14 +262,19 @@ test('keeps loading results while the last one is hidden, and stops at posts tha
   // Sorted by Top, a new post can still come.
   await start({ onlyHiring: true, maxAgeMinutes: 60 });
   await page.goto(SEARCH);
-  await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(17);
-  await expect(notice).not.toContainText('older than you asked');
+  await expect(notice).toHaveAttribute('data-kind', 'paused', { timeout: 10_000 });
+  await expect(notice).not.toContainText('older than you asked for. ');
 });
 
-test('presses Load more in a search, and leaves other searches alone', async () => {
+test('leaves Load more to you in a search, and leaves other searches alone', async () => {
   html = searchPage(JOBS, [[{ id: 'late', name: 'E', text: 'We are hiring', age: '30m' }]], true);
   await start({ onlyHiring: true });
   await page.goto(SEARCH);
+  await expect.poll(visible).toEqual(['new', 'tag', 'old', 'rec']);
+  await page.evaluate(() => { const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
+  await page.waitForTimeout(1_500);
+  expect(await page.evaluate(() => (window as any).loads)).toBe(0);
+  await page.getByRole('button', { name: 'Load more' }).click();
   await expect.poll(visible).toEqual(['new', 'tag', 'old', 'rec', 'late']);
   await page.goto('https://www.linkedin.com/search/results/people/?keywords=hiring');
   await expect.poll(visible).toHaveLength(5);
@@ -285,6 +303,61 @@ test('the button opens a search in the LinkedIn tab, or in a new tab', async () 
   await expect.poll(() => panel.evaluate(() => (globalThis as any).opened)).toBe(page.url());
   await panel.reload();
   await expect(panel.getByLabel('Role')).toHaveValue('go engineer');
+});
+
+test('lists the openings, takes you to them, and ends', async () => {
+  const pune = 'We are hiring!<br>Position: Backend Engineer<br>Company: Northwind<br>Location: Pune (Hybrid)<br>Experience: 1–3 Years<br>Salary: ₹14–18 LPA<br>Email: jobs@northwind.test';
+  html = searchPage([
+    { id: 'a', name: 'Mira', text: pune, age: '3h' },
+    { id: 'tip', name: 'Lee', text: 'Five tips for your resume' },
+    ...Array.from({ length: 4 }, (_, i): FakePost => ({ id: `f${i}`, name: 'Filler', text: 'A thought' })),
+    { id: 'copy', name: 'Tom', text: `🚀 ${pune}`, age: '20m' },
+    { id: 'b', name: 'Ann', text: 'Contoso is hiring!<br>Role: Platform Engineer<br>Apply here: https://jobs.contoso.test/1', age: '1d' },
+    { id: 'thin', name: 'Jo', text: 'We are hiring! DM me' },
+  ], [[{ id: 'late', name: 'Kim', text: 'Hiring: Data Analyst<br>Location: Remote', age: '2d' }]], true);
+  await start();
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 900 });
+  await panel.goto(`chrome-extension://${new URL((await worker()).url()).host}/sidepanel.html`);
+  await panel.evaluate(() => { const w = globalThis as any; const real = w.chrome.tabs.query.bind(w.chrome.tabs); w.chrome.tabs.query = async () => (await real({})).slice(1, 2); w.chrome.tabs.create = async ({ url }: { url: string }) => { w.opened = url; }; });
+  await page.goto(SEARCH);
+  const rows = panel.locator('.opening');
+  await expect(rows).toHaveCount(2);
+  const first = rows.nth(0);
+  await expect(first.getByRole('heading')).toHaveText('Backend Engineer');
+  for (const text of ['Northwind', 'Pune (Hybrid)', '1–3 years', '₹14-18 LPA', 'jobs@northwind.test', 'By Tom · 20m ago · same text in 2 posts']) await expect(first).toContainText(text);
+  await expect(rows.nth(1).locator('.unsaid')).toHaveCount(3);
+  await expect(panel.locator('.end')).toContainText("2 openings left in 9 posts");
+  await expect(panel.locator('.end')).toContainText("1 more post mentions hiring, but doesn't say enough to list.");
+  await first.getByText('Words from the post').click();
+  await expect(first.locator('blockquote').first()).toHaveText('Position: Backend Engineer');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await panel.emulateMedia({ colorScheme });
+    await panel.screenshot({ path: `test-results/panel-openings-${colorScheme}.png`, fullPage: true });
+  }
+  await first.getByRole('button', { name: 'Go to post' }).click();
+  await expect.poll(() => page.locator('#pcopy').evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(72);
+  await rows.nth(1).getByRole('button', { name: 'Apply on jobs.contoso.test' }).click();
+  expect(await panel.evaluate(() => (globalThis as any).opened)).toBe('https://jobs.contoso.test/1');
+  // The end, which is kept while the page is open.
+  await first.getByRole('button', { name: 'Done' }).click();
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole('button', { name: 'Done' }).click();
+  await expect(panel.locator('.end')).toContainText("You've finished this round");
+  await expect(panel.locator('.end')).toContainText('9 posts read, 2 openings checked. You can stop here.');
+  await panel.screenshot({ path: 'test-results/panel-done.png', fullPage: true });
+  await page.waitForTimeout(1_200);
+  expect(await page.evaluate(() => (window as any).loads)).toBe(0);
+  await panel.getByRole('button', { name: 'Check more posts' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.getByRole('heading')).toHaveText('Data Analyst');
+  expect(await page.evaluate(() => (window as any).loads)).toBe(1);
+  await panel.locator('.more summary').click();
+  await panel.getByRole('button', { name: 'Put back' }).first().click();
+  await expect(rows).toHaveCount(2);
+  // The filters count here too.
+  await set({ useFit: true, myYears: 9 });
+  await expect(rows).toHaveCount(1);
 });
 
 test('a repost counts as from both people', async () => {
@@ -335,12 +408,12 @@ test('stops loading when nothing fits, says why, and goes on when asked', async 
   expect(before).toBeLessThan(20);
   await page.waitForTimeout(1_000);
   expect(await loads()).toBe(before);
-  await box.getByRole('button', { name: 'Look for more' }).click();
+  await box.getByRole('button', { name: 'Check more posts' }).click();
   await expect.poll(loads).toBeGreaterThan(before);
 });
 
 test('leaves no holes between posts that fit, also once it stops loading', async () => {
-  const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: b % 5 === 4 && i === 2 ? '90' : '3' }));
+  const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: b % 3 === 2 && i === 2 ? '90' : '3' }));
   html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)));
   await start({ minReactions: 50 });
   // Scrolling on brings more posts, a few of which fit, also after the search has paused.
@@ -364,23 +437,32 @@ test('leaves no holes between posts that fit, also once it stops loading', async
   expect(Math.max(...gaps)).toBeLessThanOrEqual(8);
 });
 
-test('presses Load more in a narrow window, and stops when nothing fits', async () => {
+test('in a narrow window, presses Load more only when you ask, and once each time', async () => {
   const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x', reactions: '3' }));
   html = feedPage(batch(0), Array.from({ length: 60 }, (_, b) => batch(b + 1)), true);
   const loads = () => page.evaluate(() => (window as any).loads);
-  await start();
-  await page.waitForTimeout(1_000);
-  expect(await loads()).toBe(0); // the end is far below
-  await page.evaluate(() => { const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
-  await expect.poll(loads).toBe(1);
-  await set({ minReactions: 50 });
+  await start({ minReactions: 50 });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
-  await expect(box).toHaveAttribute('data-kind', 'paused', { timeout: 15_000 });
-  const before = await loads();
-  await page.waitForTimeout(1_000);
-  expect(await loads()).toBe(before);
-  expect(before).toBeLessThan(20);
-  expect(await page.locator('[data-linkedin-cockpit-hidden=space]').count()).toBe(0);
+  await expect(box).toHaveAttribute('data-kind', 'empty', { timeout: 8_000 });
+  await page.waitForTimeout(1_500);
+  expect(await loads()).toBe(0);
+  for (const n of [1, 2]) {
+    await box.getByRole('button', { name: 'Check more posts' }).click();
+    await expect.poll(loads).toBe(n);
+    await page.waitForTimeout(1_200);
+    expect(await loads()).toBe(n);
+    await expect(box.getByRole('button', { name: 'Check more posts' })).toBeVisible({ timeout: 8_000 });
+  }
+});
+
+test('in a narrow window, says why the feed is empty also with only a few posts', async () => {
+  html = feedPage([{ id: 'one', name: 'N', text: 'x', reactions: '3' }, { id: 'two', name: 'N', text: 'y', reactions: '3' }], [[{ id: 'three', name: 'N', text: 'z', reactions: '90' }]], true);
+  await start({ minReactions: 50 });
+  const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await expect(box).toContainText('None of 2 posts fit your filters', { timeout: 6_000 });
+  await box.getByRole('button', { name: 'Check more posts' }).click();
+  await expect.poll(visible).toEqual(['three']);
+  await expect(box).toBeHidden();
 });
 
 test('nothing changes under you while you scroll', async () => {
@@ -398,7 +480,7 @@ test('nothing changes under you while you scroll', async () => {
       }, 50);
     });
     for (let i = 0; i < 40; i++) {
-      await page.evaluate((up) => document.querySelector('main')!.scrollBy(0, up ? -500 : 700), i % 4 === 3);
+      await page.evaluate((up) => { const main = document.querySelector('main')!; main.dispatchEvent(new WheelEvent('wheel', { bubbles: true })); main.scrollBy(0, up ? -500 : 700); }, i % 4 === 3);
       await page.waitForTimeout(40);
     }
     await page.evaluate(() => {
@@ -421,13 +503,18 @@ test('says so when LinkedIn stops sending posts, and goes on when it is back', a
   const batch = (b: number): FakePost[] => Array.from({ length: 5 }, (_, i) => ({ id: `b${b}-${i}`, name: 'N', text: 'x' }));
   html = feedPage(batch(0), [batch(1), batch(2)], true);
   await start();
-  await page.evaluate(() => { (window as any).silent = true; const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
+  await page.evaluate(() => { (window as any).silent = true; const main = document.querySelector('main')!; main.scrollTop = main.scrollHeight; });
+  const more = async () => (await worker()).evaluate(async () => {
+    const { tabs } = (globalThis as any).chrome;
+    for (const tab of await tabs.query({})) await tabs.sendMessage(tab.id, { cockpit: 'more' }).catch(() => null);
+  });
+  await page.waitForTimeout(300);
+  await more();
   await expect(box).toHaveAttribute('data-kind', 'stuck', { timeout: 14_000 });
   await expect(box.getByRole('button', { name: 'Refresh feed' })).toBeVisible();
   await page.evaluate(() => { (window as any).silent = false; });
-  await page.mouse.move(300, 300);
-  await page.mouse.wheel(0, 50);
+  await more();
   await expect.poll(() => page.evaluate(() => (window as any).loads)).toBeGreaterThan(0);
   await expect(box).toBeHidden();
 });
@@ -474,11 +561,11 @@ test('many hidden posts in a row leave no gap', async () => {
 });
 
 test('says why the feed is empty, and opens the panel from there', async () => {
-  html = feedPage(Array.from({ length: 30 }, (_, i): FakePost => ({ id: `t${i}`, name: 'N', text: 'x' })));
+  html = feedPage(Array.from({ length: 20 }, (_, i): FakePost => ({ id: `t${i}`, name: 'N', text: 'x' })));
   await start({ types: { text: false } });
   const box = page.locator('linkedin-cockpit-notice [role=status]');
-  await expect(box).toContainText('30 checked, 0 found');
-  await expect(box).toContainText('None of 30 posts fit your filters', { timeout: 8_000 }); // once no more come
+  await expect(box).toContainText('20 checked, 0 found');
+  await expect(box).toContainText('None of 20 posts fit your filters', { timeout: 8_000 }); // once no more come
   await expect(box).toContainText('Try turning on more post types.');
   await (await worker()).evaluate(() => { const c = (globalThis as any).chrome; const open = c.sidePanel.open.bind(c.sidePanel); (globalThis as any).opened = 'no'; c.sidePanel.open = (o: object) => open(o).then(() => { (globalThis as any).opened = 'yes'; }, (e: Error) => { (globalThis as any).opened = e.message; }); });
   await box.getByRole('button', { name: 'Edit filters' }).click();
@@ -500,6 +587,7 @@ test('the panel changes the feed', async () => {
   const errors: string[] = [];
   panel.on('pageerror', (e) => errors.push(e.message));
   await panel.goto(`chrome-extension://${id}/sidepanel.html`);
+  await panel.getByRole('button', { name: 'Filters', exact: true }).click();
   await panel.getByRole('button', { name: 'Only recruiters' }).click();
   await expect.poll(visible).toEqual(['rec', 'me']);
   await panel.getByRole('button', { name: 'Hide recruiters' }).click();
@@ -521,6 +609,7 @@ test('the panel changes the feed', async () => {
   await page.bringToFront();
   await expect.poll(visible).toEqual(without('rec', 'vid'));
   await panel.reload();
+  await panel.getByRole('button', { name: 'Filters', exact: true }).click();
   await panel.getByText('More filters').click();
   await expect(panel.getByLabel('Hide if it has')).toHaveValue('ceo, poet');
   await panel.getByRole('button', { name: 'Select all' }).click();

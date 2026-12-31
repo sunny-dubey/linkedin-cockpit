@@ -1,7 +1,6 @@
 /** Runs in LinkedIn's page before its own code: the extension's filter, unchanged. */
 import filter from '../../entrypoints/filter.content/index';
 import { findCards, findScroller, isFilteredPath } from '../../lib/linkedin-adapter';
-import { COUNT_REQUEST } from '../../lib/settings';
 import { bridge } from './feed-browser';
 
 /** What there is to see: 'ready' for posts, our own message or a page such as sign-in, 'page' for the feed or a search without posts. */
@@ -33,6 +32,6 @@ if (window.top === window) {
       target.addEventListener(type, run, options),
     onInvalidated: () => {},
   } as any;
-  (window as any).__linkedinCockpit = { set: bridge.set, count: () => bridge.ask(COUNT_REQUEST), look, canRefresh };
+  (window as any).__linkedinCockpit = { set: bridge.set, ask: (message: unknown) => bridge.ask(message), look, canRefresh };
   void filter.main(ctx);
 }

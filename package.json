@@ -1,7 +1,7 @@
 {
   "name": "linkedin-cockpit",
   "version": "0.5.0",
-  "description": "Hide ads and other posts you do not want in your LinkedIn feed, or show only the posts that offer a job. Works on your device.",
+  "description": "Lists the job openings in your LinkedIn posts, and hides posts you do not want. Works on your device.",
   "license": "MIT",
   "author": "Sunny Dubey",
   "homepage": "https://github.com/sunny-dubey/linkedin-cockpit#readme",

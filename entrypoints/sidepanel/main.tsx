@@ -6,7 +6,7 @@ import logo from '../../assets/icon.svg?inline';
 import { searchUrl } from '../../lib/search';
 import {
   agree, COUNT_REQUEST, hasAgreed, loadSettings, onAgreed, onSettings, resetFilters, sameSettings, saveSettings, TYPE_KEYS, TYPE_NAMES,
-  type LiveCount, type Settings,
+  type LiveCount, type Order, type Settings,
 } from '../../lib/settings';
 
 // Set when building the Android app, which shows this panel as a sheet over the feed.
@@ -49,17 +49,23 @@ function WordsField(p: { label: string; example: string; value: string; onSave: 
   );
 }
 
-/** Asks the LinkedIn page in front of you how many posts it is showing. */
-function useLiveCount(): LiveCount | null {
+/** Asks the LinkedIn page in front of you. */
+async function askPage(message: string | Order): Promise<LiveCount | null> {
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    return tab?.id === undefined ? null : (await browser.tabs.sendMessage(tab.id, message)) ?? null;
+  } catch {
+    return null; // not a LinkedIn page
+  }
+}
+
+/** What the page has, asked every second, and a way to tell it what you pressed. */
+function useLiveCount(): [LiveCount | null, (order: Order) => void] {
   const [count, setCount] = useState<LiveCount | null>(null);
   useEffect(() => {
     let stopped = false;
     const ask = async () => {
-      let next: LiveCount | null = null;
-      try {
-        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-        if (tab?.id !== undefined) next = (await browser.tabs.sendMessage(tab.id, COUNT_REQUEST)) ?? null;
-      } catch { /* not a LinkedIn page */ }
+      const next = await askPage(COUNT_REQUEST);
       if (!stopped) setCount(next);
     };
     void ask();
@@ -69,7 +75,7 @@ function useLiveCount(): LiveCount | null {
       clearInterval(timer);
     };
   }, []);
-  return count;
+  return [count, (order) => void askPage(order).then((next) => next && setCount(next))];
 }
 
 /** The bar along the top, like LinkedIn's own. */
@@ -241,8 +247,96 @@ function FindJobs({ settings, onRole }: { settings: Settings; onRole: (role: str
         <input type="text" name="role" placeholder="backend engineer" maxLength={100} enterKeyHint="search" {...field} />
       </label>
       <button type="submit">Find hiring posts</button>
-      <p>Searches LinkedIn for the newest posts. Your filters work there too.{!settings.onlyHiring && <> To hide posts that only mention hiring, turn on <b>Show only hiring posts</b>.</>}</p>
+      <p>Searches LinkedIn for the newest posts. The openings in them are listed below.</p>
     </form>
+  );
+}
+
+type Row = LiveCount['openings'][number];
+const ago = (minutes: number) => (minutes < 1 ? 'just now' : minutes < HOUR ? `${minutes}m ago` : minutes < DAY ? `${Math.floor(minutes / HOUR)}h ago` : minutes < 7 * DAY ? `${Math.floor(minutes / DAY)}d ago` : `${Math.floor(minutes / (7 * DAY))}w ago`);
+const titleOf = ({ roles }: Row) => (roles.length ? roles.slice(0, 2).map((r) => r.value).join(' / ') + (roles.length > 2 ? ` and ${roles.length - 2} more` : '') : 'Role not stated');
+
+function CopyEmail({ email }: { email: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(email);
+    } catch {
+      // The Android app's panel may not use the clipboard this way.
+      const field = Object.assign(document.createElement('textarea'), { value: email });
+      document.body.append(field);
+      field.select();
+      document.execCommand('copy');
+      field.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2_000);
+  };
+  return <button type="button" class="main" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy email'}</button>;
+}
+
+function OpeningRow({ row, tell }: { row: Row; tell: (order: Order) => void }) {
+  const { company, place, years, pay, contact } = row;
+  const facts: [string, { value: string } | undefined][] = [['Company', company], ['Place', place], ['Experience', years], ['Pay', pay]];
+  const words = [...new Set([...row.roles, company, place, years, pay, contact].flatMap((f) => f?.from ?? []))];
+  return (
+    <article class="opening" aria-label={titleOf(row)}>
+      <h3>{titleOf(row)}</h3>
+      <dl>
+        {facts.map(([name, f]) => <div key={name}><dt>{name}</dt><dd class={f ? undefined : 'unsaid'}>{f?.value ?? 'Not stated'}</dd></div>)}
+        {contact?.kind === 'email' && <div><dt>Email</dt><dd>{contact.value}</dd></div>}
+      </dl>
+      <p>{[row.by && `By ${row.by}`, row.ageMinutes !== undefined && ago(row.ageMinutes), row.posts > 1 && `same text in ${row.posts} posts`].filter(Boolean).join(' · ')}</p>
+      <div class="acts">
+        {contact?.kind === 'email' && <CopyEmail email={contact.value} />}
+        {contact && contact.kind !== 'email' && (
+          <button type="button" class="main" title={contact.value} onClick={() => void browser.tabs.create({ url: contact.value })}>
+            {contact.kind === 'job' ? 'Open LinkedIn job' : `Apply on ${new URL(contact.value).hostname}`}
+          </button>
+        )}
+        <button type="button" onClick={() => tell({ cockpit: 'show', id: row.id })}>Go to post</button>
+        <button type="button" onClick={() => tell({ cockpit: 'check', key: row.key, on: true })}>Done</button>
+      </div>
+      {words.length > 0 && (
+        <details>
+          <summary>Words from the post</summary>
+          {words.map((w) => <blockquote key={w}>{w}</blockquote>)}
+        </details>
+      )}
+    </article>
+  );
+}
+
+/** The openings in the posts that show, and an end to them. */
+function Openings({ live, tell }: { live: LiveCount; tell: (order: Order) => void }) {
+  const left = live.openings.filter((o) => !o.checked);
+  const checked = live.openings.filter((o) => o.checked);
+  const posts = `${format(live.total)} ${live.total === 1 ? 'post' : 'posts'}`;
+  const count = live.openings.length;
+  const more = <button type="button" onClick={() => tell({ cockpit: 'more' })}>{live.waiting ? 'Looking…' : 'Check more posts'}</button>;
+  return (
+    <section class="openings" aria-label="Openings">
+      {left.map((row) => <OpeningRow key={row.key} row={row} tell={tell} />)}
+      <div class={`card end${left.length ? '' : ' done'}`} role="status">
+        {left.length ? <h2>{format(left.length)} {left.length === 1 ? 'opening' : 'openings'} left in {posts}</h2>
+          : <h2>{count ? "You've finished this round" : `No openings in ${posts}`}</h2>}
+        {!left.length && <p>{count ? `${posts} read, ${format(count)} ${count === 1 ? 'opening' : 'openings'} checked. You can stop here.` : 'Check more posts, or loosen your filters.'}</p>}
+        {live.vague > 0 && <p>{format(live.vague)} more {live.vague === 1 ? 'post mentions' : 'posts mention'} hiring, but {live.vague === 1 ? "doesn't" : "don't"} say enough to list.</p>}
+        {more}
+      </div>
+      {checked.length > 0 && (
+        <details class="card more">
+          <summary><h2>Done</h2><span>{format(checked.length)}</span></summary>
+          {checked.map((row) => (
+            <div class="put" key={row.key}>
+              <span>{titleOf(row)}{row.company && `, ${row.company.value}`}</span>
+              <button type="button" class="link" onClick={() => tell({ cockpit: 'check', key: row.key, on: false })}>Put back</button>
+            </div>
+          ))}
+        </details>
+      )}
+      <p class="fine">Read from the words of each post by fixed rules, which can be wrong. Check the post before you apply, and never pay to get a job. Works for English. The list is gone when you close or refresh LinkedIn.</p>
+    </section>
   );
 }
 
@@ -277,10 +371,10 @@ function Welcome() {
       <main>
         <div class="card welcome">
         <h2>Before you start</h2>
-        <p>To filter your feed, Feed Cockpit reads the posts LinkedIn shows you: their authors, headlines, text, and reaction counts.</p>
-        <p>This stays on your device. Nothing is sent to anyone.</p>
-        <p>When few posts fit your filters, it lets LinkedIn load more, as if you had scrolled on.</p>
-        <button type="button" onClick={() => void agree()}>Turn on filtering</button>
+        <p>To filter your feed and list the openings in it, Feed Cockpit reads the posts LinkedIn shows you: their authors, headlines, text, contact details and reaction counts.</p>
+        <p>This stays on your device, and posts are forgotten when you close the page. Nothing is sent to anyone.</p>
+        <p>LinkedIn's rules don't allow tools like this one, and it may restrict accounts that use them. That is your choice to make.</p>
+        <button type="button" onClick={() => void agree()}>Turn on Feed Cockpit</button>
         </div>
       </main>
     </>
@@ -298,7 +392,8 @@ function Start() {
 
 function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
-  const live = useLiveCount();
+  const [live, tell] = useLiveCount();
+  const [view, setView] = useState<'openings' | 'filters'>('openings');
   // The newest settings, for a change that comes before the panel is drawn again.
   const latest = useRef<Settings | null>(null);
   latest.current = settings;
@@ -319,11 +414,20 @@ function App() {
     <>
       <Top onReset={sameSettings(s, resetFilters(s)) ? undefined : () => update(resetFilters(s))} />
       <main>
+        <nav class="views">
+          <button type="button" aria-pressed={view === 'openings'} onClick={() => setView('openings')}>Openings</button>
+          <button type="button" aria-pressed={view === 'filters'} onClick={() => setView('filters')}>Filters</button>
+        </nav>
         <Summary live={live} />
-        <FindJobs settings={s} onRole={(role) => update({ role })} />
+        {view === 'openings' ? (
+          <>
+            <FindJobs settings={s} onRole={(role) => update({ role })} />
+            {live?.feed && live.total > 0 && <Openings live={live} tell={tell} />}
+          </>
+        ) : (<>
         <div class="card">
           <h2>Clean up your feed</h2>
-          <Switch icon="Ads" label="Hide ads and suggestions" checked={s.hideAds} onChange={(hideAds) => update({ hideAds })} />
+          <Switch icon="Ads" label="Hide ads and suggestions" note="Off unless you turn it on, because LinkedIn's rules don't allow hiding ads" checked={s.hideAds} onChange={(hideAds) => update({ hideAds })} />
           <Switch icon="Activity" label="Hide network activity" note="Posts you see only because someone liked, commented or follows the author" checked={s.hideActivity} onChange={(hideActivity) => update({ hideActivity })} />
           <Switch icon="Hiring" label="Show only hiring posts" note="Posts that offer a job, from anyone" checked={s.onlyHiring} onChange={(onlyHiring) => update({ onlyHiring })} />
         </div>
@@ -360,6 +464,7 @@ function App() {
           </Switch>
           <Mix title="Post types" keys={TYPE_KEYS} names={TYPE_NAMES} on={s.types} onChange={(types) => update({ types })} />
         </details>
+        </>)}
       </main>
       <footer>Version {browser.runtime.getManifest().version} · Not made by or connected to LinkedIn</footer>
     </>

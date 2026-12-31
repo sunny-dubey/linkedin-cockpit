@@ -1,5 +1,5 @@
 /** Reads what a job post asks for, from its words alone, so the same post always gives the same answer. English only. */
-import { hasAny, plain, wordList } from './words';
+import { hasAny, literal, plain, wordList } from './words';
 
 /** From and to, in years. */
 type Range = [number, number];
@@ -43,6 +43,11 @@ function readYears(text: string): Range[] {
       found.push([0, Number(upTo[1])]);
       continue;
     }
+    // "Freshers / Experienced" is anyone.
+    if (/^\W*(?:freshers?\W+(?:and |or )?experienced|experienced\W+(?:and |or )?freshers?|any\b)/i.test(near)) {
+      found.push([0, Infinity]);
+      continue;
+    }
     for (const m of near.matchAll(LABELLED)) {
       // Without "years" it only counts right after the label, as in "Exp: 3-5".
       if (!m[5] && (m.index > 1 || !(m[2] || m[3]))) continue;
@@ -73,7 +78,7 @@ const SAME_PLACE = [
 ];
 const WIDER: Record<string, string> = { ncr: 'delhi, noida, gurugram, gurgaon, ghaziabad, faridabad, ncr', 'delhi ncr': 'delhi, noida, gurugram, gurgaon, ghaziabad, faridabad, ncr' };
 /** Known even without "Location:" in front. */
-const CITIES = [
+export const CITIES = [
   ...SAME_PLACE, 'delhi, new delhi, noida, ghaziabad, faridabad, pune, ahmedabad, gandhinagar, surat, rajkot, jaipur, indore, bhopal, nagpur, nashik, thane, lucknow, kanpur, chandigarh, mohali, coimbatore, madurai, bhubaneswar, patna, ranchi, raipur, guwahati, goa, varanasi',
   'london, manchester, dublin, berlin, munich, hamburg, amsterdam, paris, madrid, barcelona, lisbon, zurich, stockholm, copenhagen, warsaw, krakow, prague, vienna, milan, dubai, abu dhabi, riyadh, doha, singapore, kuala lumpur, jakarta, manila, bangkok, hanoi, tokyo, seoul, hong kong, sydney, melbourne, toronto, vancouver, montreal, boston, chicago, seattle, austin, dallas, houston, atlanta, denver, los angeles, san diego, san jose, washington',
 ].flatMap(wordList);
@@ -118,7 +123,6 @@ const SKILLS = [
 ].flatMap(wordList);
 const SKILLS_LABEL = /\b(?:(?:key |required |technical |must[- ]have |core )?skills?|tech(?:nology)? stack|technologies)\s*[:-]/i;
 
-const literal = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ANY_SKILL = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${SKILLS.map(literal).join('|')})(?![\p{L}\p{N}])`, 'giu');
 /** One word can be there by chance, as in "an Oracle partner". */
 const listsSkills = (text: string) => SKILLS_LABEL.test(text) || new Set((text.match(ANY_SKILL) ?? []).map((s) => s.toLowerCase())).size > 1;

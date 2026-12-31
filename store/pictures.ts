@@ -18,8 +18,8 @@ const LOOK = `body{background:#f4f2ee;font:15px/21px system-ui}main{height:100vh
 .card>a[href^="/jobs"],.card>a[href*="example.com"]{display:block;margin-top:8px;padding:10px 12px;border:1px solid #e0dfdc;border-radius:8px}figure{margin:0}`;
 
 const SHOTS: [string, string, object][] = [
-  ['1-hiring', 'Show only the posts that offer a job', { onlyHiring: true }],
-  ['2-ads', 'Hide ads, suggestions and other noise', { hideActivity: true }],
+  ['1-openings', 'A short list of openings, not an endless feed', { onlyHiring: true }],
+  ['2-hiring', 'Show only the posts that offer a job', { onlyHiring: true }],
   ['3-words', 'Look for the words that matter to you', { useWords: true, wordsOnly: 'engineer, go', maxAgeMinutes: 1440 }],
   ['4-fit', 'Show the jobs that fit you', { onlyHiring: true, useFit: true, myYears: 5, myPlaces: 'Lisbon', myRemote: true, mySkills: 'go, kubernetes' }],
 ];
@@ -35,14 +35,15 @@ test('pictures', async () => {
   const sheet = await context.newPage();
   await sheet.setViewportSize({ width: 1280, height: 800 });
   for (const [name, title, settings] of SHOTS) {
-    await worker.evaluate((s) => (globalThis as any).chrome.storage.local.set({ agreed: true, settings: s }), settings);
+    await worker.evaluate((s) => (globalThis as any).chrome.storage.local.set({ agreed: 2, settings: s }), settings);
     await feed.goto('https://www.linkedin.com/feed/');
     await expect(feed.locator('[data-linkedin-cockpit-hidden]').first()).toBeAttached();
     const shown = await feed.locator('.card:visible').count();
     await panel.goto(`chrome-extension://${new URL(worker.url()).host}/sidepanel.html`);
-    // The panel is in a tab of its own here, so it cannot ask the feed for its count.
-    await panel.evaluate(([n, all]) => setInterval(() => { document.querySelector('.live')!.textContent = `${n} of ${all} posts shown`; }, 20), [shown, POSTS.length]);
-    await panel.waitForTimeout(400);
+    // The panel is in a tab of its own here, so it is told which tab has the feed.
+    await panel.evaluate(() => { const { tabs } = (globalThis as any).chrome; const real = tabs.query.bind(tabs); tabs.query = async () => (await real({})).slice(1, 2); });
+    if (name !== '1-openings') await panel.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(panel.locator('.live')).toHaveText(`${shown} of ${POSTS.length} posts shown`);
     if (name === '4-fit') await panel.getByText('Show only jobs that fit me').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     if (name === '3-words') await panel.getByText('Filter by words').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const [left, right] = [await feed.screenshot(), await panel.screenshot()].map((b) => `data:image/png;base64,${b.toString('base64')}`);
