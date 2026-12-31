@@ -89,6 +89,9 @@ section.card + section.card { border-top: 1px solid var(--line); }
 .words input::placeholder { color: var(--quiet); opacity: 1; }
 .words input:hover { border-color: var(--text); }
 .words input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+.years input { width: 64px !important; }
+.check { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; min-height: 24px; cursor: pointer; }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
 .find .words { margin: 8px 0; animation: none; }
 .find button { width: 100%; }
 .find p { margin: 8px 0 0; animation: none; }

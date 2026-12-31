@@ -3,7 +3,7 @@ vi.mock('wxt/browser', () => ({ browser: {} }));
 import { isFeedPath, isFilteredPath, readAge, readCount } from '../../lib/linkedin-adapter';
 import { createPacer, roomFor } from '../../lib/pacer';
 import { searchUrl } from '../../lib/search';
-import { DEFAULTS, hasAny, isHiring, isRecruiter, resetFilters, shouldShow, suggestChange, toSettings, TYPE_KEYS, type PostFacts, type Settings } from '../../lib/settings';
+import { DEFAULTS, hasAny, isHiring, isRecruiter, notStated, resetFilters, shouldShow, suggestChange, toSettings, TYPE_KEYS, type PostFacts, type Settings } from '../../lib/settings';
 
 const post = (p: Partial<PostFacts> = {}): PostFacts => ({
   isAd: false, isSuggestion: false, isActivity: false, headline: 'Software Engineer', text: 'Hello', types: ['text'], reactions: 10, ageMinutes: 300, ...p,
@@ -18,7 +18,7 @@ describe('recruiters', () => {
 describe('hiring posts', () => {
   test.each([
     "We're hiring a Backend Engineer", 'We’re hiring!', '𝗪𝗲 𝗮𝗿𝗲 𝗵𝗶𝗿𝗶𝗻𝗴', 'Mindtickle IS HIRING! If you are dreaming', '🚀 Testsigma is Hiring | Backend Engineer | Bengaluru', "🚀 Moody's Corporation Hiring | Software Engineer",
-    "I'm hiring for two founding engineer roles", 'Hiring: SDE 2 at Acme', 'Hiring for our Pune office', 'Come build with us #hiring', 'IIT Guys with 3-6 YOE, I have an open role for you', 'DM me your resume', 'Please share your updated CV',
+    "I'm hiring for two founding engineer roles", 'Hiring: SDE 2 at Acme', '🔥 URGENT HIRING Job Title: Java Engineer', 'Hiring for our Pune office', 'Come build with us #hiring', 'IIT Guys with 3-6 YOE, I have an open role for you', 'DM me your resume', 'Please share your updated CV',
     'Interested candidates can write to me', 'We are looking for a designer to join our team', 'Company: Acme 📍 Location: Remote US 💼 Experience: 3+ years', 'Send your resume to jobs@acme.com', 'Hiring Product Engineer, Backend Bangalore | Full Time',
   ])('%s', (text) => expect(isHiring(post({ text }))).toBe(true));
   test.each([
@@ -130,6 +130,36 @@ describe('finding hiring posts', () => {
   test('the role filters nothing and survives a reset', () => {
     expect(shows({}, { role: 'designer' })).toBe(true);
     expect(resetFilters({ ...DEFAULTS, role: 'designer', onlyHiring: true })).toEqual({ ...DEFAULTS, role: 'designer' });
+  });
+});
+
+describe('jobs that fit you', () => {
+  const me = { useFit: true, myYears: 2, myPlaces: 'Pune', mySkills: 'go' };
+  const job = (text: string) => ({ text: `We're hiring! ${text}` });
+  test('hides jobs that ask for something else, and keeps what is not stated', () => {
+    expect(shows(job('Experience: 1-3 years. Location: Pune. Skills: Go'), me)).toBe(true);
+    expect(shows(job('Experience: 5+ years'), me)).toBe(false);
+    expect(shows(job('Location: Oslo'), me)).toBe(false);
+    expect(shows(job('Skills: Java'), me)).toBe(false);
+    expect(shows(job(''), me)).toBe(true);
+    expect(notStated(post(job('Location: Pune')), { ...DEFAULTS, ...me })).toEqual(['years', 'skills']);
+  });
+  test('leaves other posts alone, and does nothing when off', () => {
+    expect(shows({ text: 'After 8 years in Oslo I now write Java' }, me)).toBe(true);
+    expect(notStated(post({ text: 'Hello' }), { ...DEFAULTS, ...me })).toEqual([]);
+    expect(shows(job('Experience: 5+ years'), { ...me, useFit: false })).toBe(true);
+    expect(notStated(post(job('')), { ...DEFAULTS, ...me, useFit: false })).toEqual([]);
+  });
+  test('reads an attached job too', () => {
+    expect(shows({ text: 'Join us', hasJob: true, attached: 'Backend Engineer | Acme | Oslo (On-site)' }, me)).toBe(false);
+    expect(shows({ text: 'Join us', hasJob: true, attached: 'Backend Engineer | Acme | India (Remote)' }, { ...me, myRemote: true })).toBe(true);
+    expect(notStated(post({ text: 'Join us', hasJob: true, attached: 'Engineer | Acme | Pune (Hybrid)' }), { ...DEFAULTS, ...me })).toEqual(['years', 'skills']);
+  });
+  test('says which part is in the way, and a reset keeps your details', () => {
+    const settings = { ...DEFAULTS, ...me };
+    expect(suggestChange([post(job('Experience: 9 years'))], settings)).toBe('Try other years of experience.');
+    expect(suggestChange([post(job('Location: Oslo'))], settings)).toBe('Try more places, or allow remote jobs.');
+    expect(resetFilters(settings)).toEqual({ ...DEFAULTS, myYears: 2, myPlaces: 'Pune', mySkills: 'go' });
   });
 });
 

@@ -21,6 +21,7 @@ const SHOTS: [string, string, object][] = [
   ['1-hiring', 'Show only the posts that offer a job', { onlyHiring: true }],
   ['2-ads', 'Hide ads, suggestions and other noise', { hideActivity: true }],
   ['3-words', 'Look for the words that matter to you', { useWords: true, wordsOnly: 'engineer, go', maxAgeMinutes: 1440 }],
+  ['4-fit', 'Show the jobs that fit you', { onlyHiring: true, useFit: true, myYears: 5, myPlaces: 'Lisbon', myRemote: true, mySkills: 'go, kubernetes' }],
 ];
 test('pictures', async () => {
   const extension = resolve('.output/chrome-mv3');
@@ -42,6 +43,7 @@ test('pictures', async () => {
     // The panel is in a tab of its own here, so it cannot ask the feed for its count.
     await panel.evaluate(([n, all]) => setInterval(() => { document.querySelector('.live')!.textContent = `${n} of ${all} posts shown`; }, 20), [shown, POSTS.length]);
     await panel.waitForTimeout(400);
+    if (name === '4-fit') await panel.getByText('Show only jobs that fit me').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     if (name === '3-words') await panel.getByText('Filter by words').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const [left, right] = [await feed.screenshot(), await panel.screenshot()].map((b) => `data:image/png;base64,${b.toString('base64')}`);
     await sheet.setContent(`<body style="margin:0;width:1280px;height:800px;background:#0a66c2;font:600 34px system-ui;color:#fff;text-align:center"><div style="padding:24px 0 20px;line-height:40px">${title}</div><div style="display:flex;width:1220px;margin:auto;border-radius:12px;overflow:hidden"><img src="${left}"><img src="${right}"></div></body>`);
