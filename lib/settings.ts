@@ -1,5 +1,9 @@
 import { browser } from 'wxt/browser';
 import { offersJob } from './hiring';
+import { compare, PARTS, type Part } from './job';
+import { hasAny, plain, wordList } from './words';
+
+export { hasAny, wordList };
 
 // ---- What we know about a post ----
 
@@ -23,6 +27,8 @@ export interface PostFacts {
   types: PostType[];
   /** Whether a LinkedIn job is attached, also to the post it reposts. */
   hasJob?: boolean;
+  /** The words on that job. */
+  attached?: string;
   reactions?: number;
   /** As LinkedIn says it, which rounds down: "1d" is a post of 24 to 48 hours old. */
   ageMinutes?: number;
@@ -39,6 +45,12 @@ export interface Settings {
   recruiters: (typeof RECRUITER_CHOICES)[number];
   /** The job you look for, for the search button. It filters nothing by itself. */
   role: string;
+  /** Hides job posts that ask for something else than the four below. */
+  useFit: boolean;
+  myYears: number | null;
+  myPlaces: string;
+  myRemote: boolean;
+  mySkills: string;
   /** null means any age */
   maxAgeMinutes: number | null;
   /** A filter that is off keeps its words but hides nothing. */
@@ -57,6 +69,7 @@ const allOn = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.
 
 export const DEFAULTS: Settings = {
   role: '',
+  useFit: false, myYears: null, myPlaces: '', myRemote: false, mySkills: '',
   hideAds: true, hideActivity: false, onlyHiring: false, recruiters: 'all', maxAgeMinutes: null,
   useWords: false, wordsHide: '', wordsOnly: '',
   minReactions: null,
@@ -66,33 +79,10 @@ export const DEFAULTS: Settings = {
 
 /** Everything shows again, except ads. Your words are kept for the next time you turn their filter on. */
 export const resetFilters = (s: Settings): Settings => ({
-  ...DEFAULTS, role: s.role, headlineHide: s.headlineHide, headlineOnly: s.headlineOnly, wordsHide: s.wordsHide, wordsOnly: s.wordsOnly,
+  ...DEFAULTS, role: s.role, myYears: s.myYears, myPlaces: s.myPlaces, myRemote: s.myRemote, mySkills: s.mySkills, headlineHide: s.headlineHide, headlineOnly: s.headlineOnly, wordsHide: s.wordsHide, wordsOnly: s.wordsOnly,
 });
 
 // ---- Words ----
-
-/** Splits "recruiter, talent acquisition" into its parts. */
-export const wordList = (text: string) => text.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
-
-/** Bold or wide letters from other alphabets, common in headlines, become plain ones. So do curly quotes. */
-const plain = (text: string) => text.normalize('NFKC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
-
-const matchers = new Map<string, RegExp | null>();
-/** Finds any of the words, whole and in any case, also as a plural. "recruit*" finds every word that starts that way. */
-function matcher(words: string): RegExp | null {
-  const known = matchers.get(words);
-  if (known !== undefined) return known;
-  const parts = wordList(plain(words)).map((word) => {
-    const open = word.endsWith('*');
-    const body = word.replace(/\*+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-    return body && body + (open ? '' : 's?(?![\\p{L}\\p{M}\\p{N}])');
-  }).filter(Boolean);
-  const found = parts.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${parts.join('|')})`, 'iu') : null;
-  if (matchers.size > 50) matchers.clear();
-  matchers.set(words, found);
-  return found;
-}
-export const hasAny = (text: string, words: string) => matcher(words)?.test(plain(text)) ?? false;
 
 const RECRUITER_WORDS = 'recruiter, recruiting, recruitment, talent acquisition, talent partner, talent sourcer, talent scout, talent specialist, talent advisor, talent lead, talent consultant, head of talent, tech hiring, technical hiring, IT hiring, leadership hiring, product hiring for, technical sourcer, sourcing specialist, headhunter, head hunter, staffing, human resource, people partner, HRBP';
 /** "Talent at Acme" or "Talent | Acme": the job itself, unlike "Talent for design". */
@@ -120,6 +110,12 @@ export function isHiring(post: PostFacts): boolean {
 
 // ---- Deciding ----
 
+/** How a job post compares to what you look for. Other posts are left alone. */
+const fit = (p: PostFacts, s: Settings, part: Part) =>
+  s.useFit && isHiring(p) ? compare(p, { years: s.myYears, places: s.myPlaces, remote: s.myRemote, skills: s.mySkills }, part) : undefined;
+/** What you asked about and a job post does not say. */
+export const notStated = (p: PostFacts, s: Settings): Part[] => PARTS.filter((part) => fit(p, s, part) === 'unsaid');
+
 /** Ages are rounded down, so "1d" is not within the past 24 hours, but "23h" is. */
 export const isTooOld = (p: PostFacts, s: Settings) => s.maxAgeMinutes !== null && p.ageMinutes !== undefined && p.ageMinutes >= s.maxAgeMinutes;
 
@@ -128,6 +124,9 @@ const RULES: { tip: string; hides: (p: PostFacts, s: Settings) => boolean }[] = 
   { tip: 'Try showing posts by recruiters too.', hides: (p, s) => s.recruiters === 'hide' && byRecruiter(p) },
   { tip: 'Try showing posts by everyone, not only recruiters.', hides: (p, s) => s.recruiters === 'only' && !byRecruiter(p) },
   { tip: 'Try turning off Show only hiring posts.', hides: (p, s) => s.onlyHiring && !isHiring(p) },
+  { tip: 'Try other years of experience.', hides: (p, s) => fit(p, s, 'years') === 'other' },
+  { tip: 'Try more places, or allow remote jobs.', hides: (p, s) => fit(p, s, 'place') === 'other' },
+  { tip: 'Try adding more of your skills.', hides: (p, s) => fit(p, s, 'skills') === 'other' },
   { tip: 'Try turning off Hide network activity.', hides: (p, s) => s.hideActivity && p.isActivity },
   { tip: 'Try allowing older posts, or sort by Recent on your feed or Latest in search.', hides: isTooOld },
   { tip: 'Try fewer words to hide in posts.', hides: (p, s) => s.useWords && hasAny(p.text, s.wordsHide) },

@@ -1,4 +1,7 @@
 [data-linkedin-cockpit-hidden='gone'] { display: none !important; }
+/* What a job post leaves out, below it. */
+[data-linkedin-cockpit-note]::after { content: attr(data-linkedin-cockpit-note); display: block; padding: 8px 16px; border-top: 1px solid rgb(140 140 140 / 0.25); color: rgb(0 0 0 / 0.6); font: 400 12px/16px -apple-system, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+body[data-color-scheme='dark'] [data-linkedin-cockpit-note]::after { color: rgb(255 255 255 / 0.6); }
 /* LinkedIn leaves space between rows, also around an empty one. Many hidden posts in a row would add up to a blank gap. */
 :is([data-testid='mainFeed'], [data-testid='NetworkFeedListCollection'], [data-testid='lazy-column']) div:has(> div:only-child > [data-linkedin-cockpit-hidden='gone']:only-child) { display: none !important; }
 /* In search an empty row after each post keeps them apart. */

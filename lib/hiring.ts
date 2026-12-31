@@ -14,6 +14,8 @@ const OFFER = new RegExp([
   String.raw`${NOT}(?:\b(?:is|are|am|now|currently|actively|also|still|urgently)|'(?:re|m|s)) hiring\b(?! (?:manag|process|freeze))`,
   // "Acme Hiring | Software Engineer", "Hiring: SDE 2"
   String.raw`\bhiring(?: alert)?\s?[|:!🚨]`,
+  // "URGENT HIRING Job Title: ..."
+  String.raw`^[^\p{L}#]*(?:urgent|immediate|mega|walk-?in) hiring\b`,
   // A post that opens with "Hiring ..."
   String.raw`^[^\p{L}#]*(?:urgent(?:ly)? |now )?hiring (?:an?|for|our|\d+|senior|junior|founding|remote|interns?|freshers|engineers|developers)\b(?! (?:attitude|culture|potential))`,
   // "Hiring Product Engineer"

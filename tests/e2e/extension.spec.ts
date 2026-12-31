@@ -190,6 +190,44 @@ test('filters a search for posts, without gaps, and starts over for the next one
   await expect.poll(total).toEqual([true, 1, 1]);
 });
 
+test('shows only jobs that fit you, and marks what a post leaves out', async () => {
+  const oslo = '<a href="/jobs/view/2/"><p>Engineer</p><p>Acme</p><p>Oslo (On-site)</p></a>';
+  html = searchPage([
+    { id: 'fit', name: 'A', text: 'We are hiring! Experience: 1–3 Years<br>Location: Pune<br>Skills: Go' },
+    { id: 'senior', name: 'B', text: 'We are hiring! Experience: 8+ Years' },
+    { id: 'away', name: 'C', text: 'Join us', body: oslo },
+    { id: 'silent', name: 'D', text: 'We are hiring! Location: Bangalore' },
+    { id: 'chat', name: 'E', text: 'After 8 years of experience in Oslo I left' },
+  ]);
+  await start();
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 380, height: 900 });
+  await panel.goto(`chrome-extension://${new URL((await worker()).url()).host}/sidepanel.html`);
+  await page.goto(SEARCH);
+  await panel.getByRole('switch', { name: 'Show only jobs that fit me' }).click();
+  expect(await visible()).toHaveLength(5); // nothing filled in yet
+  const type = async (label: string, text: string) => { await panel.getByLabel(label).fill(text); await panel.getByLabel(label).press('Enter'); };
+  await type('Your years of experience', '2');
+  await expect.poll(visible).toEqual(['fit', 'away', 'silent', 'chat']);
+  await type('Places you want', 'Pune, Bengaluru');
+  await expect.poll(visible).toEqual(['fit', 'silent', 'chat']);
+  await type('Your skills', 'golang');
+  const mark = (id: string) => page.locator(id).evaluate((el) => getComputedStyle(el, '::after').content);
+  await expect.poll(() => mark('#psilent')).toBe('"Not stated: years, skills"');
+  expect([await mark('#pfit'), await mark('#pchat')]).toEqual(['none', 'none']);
+  await panel.screenshot({ path: 'test-results/panel-fit.png', fullPage: true });
+  await type('Your years of experience', 'abc'); // not a number, so nothing changes
+  await panel.getByLabel('Your years of experience').blur();
+  await expect(panel.getByLabel('Your years of experience')).toHaveValue('2');
+  await type('Your years of experience', '');
+  await expect.poll(visible).toEqual(['fit', 'senior', 'silent', 'chat']);
+  await panel.getByRole('button', { name: 'Reset' }).click();
+  await expect.poll(visible).toHaveLength(5);
+  await expect.poll(() => mark('#psilent')).toBe('none');
+  await panel.getByRole('switch', { name: 'Show only jobs that fit me' }).click();
+  await expect(panel.getByLabel('Places you want')).toHaveValue('Pune, Bengaluru');
+});
+
 test('keeps loading results while the last one is hidden, and stops at posts that are too old', async () => {
   const batch = (from: number, minutes: number, text: string) => [0, 1, 2].map((i): FakePost => ({ id: `s${from + i}`, name: 'N', text, age: minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h` }));
   const more = Array.from({ length: 30 }, (_, i) => batch(3 * (i + 1), (i + 1) * 5, i === 3 ? 'We are hiring' : 'A tip'));

@@ -106,8 +106,8 @@ function readTypes(card: Element, after: Element): PostType[] {
   return types.length ? types : ['text'];
 }
 
-const hasJob = (card: Element, after: Element) =>
-  [...card.querySelectorAll('a[href*="/jobs/"]')].some((a) => follows(after, a) && !a.closest(COMMENTS) && path(a)?.pathname.startsWith('/jobs/'));
+const findJob = (card: Element, after: Element) =>
+  [...card.querySelectorAll('a[href*="/jobs/"]')].find((a) => follows(after, a) && !a.closest(COMMENTS) && path(a)?.pathname.startsWith('/jobs/'));
 
 /** The number of reactions under a post. undefined when the row of buttons is not there. */
 function readBar(card: Element): Pick<PostFacts, 'reactions'> | undefined {
@@ -178,6 +178,7 @@ export function readCard(card: Element): ReadPost {
   const last = (ageAt >= 0 ? under[ageAt] : under.at(-1))?.el ?? lines[nameAt]!.el;
   const reposted = /\brepost/i.test(why);
   const original = findOriginal(card, last);
+  const job = findJob(card, last);
   return {
     ...nothing, ...bar, author, headline,
     originalHeadline: original && readOriginalHeadline(lines, last, original),
@@ -186,7 +187,8 @@ export function readCard(card: Element): ReadPost {
     isActivity: !!why && !reposted,
     // Whatever the post inside it has.
     types: reposted || original ? ['repost'] : readTypes(card, last),
-    hasJob: hasJob(card, last),
+    hasJob: !!job,
+    attached: job && !job.closest(TEXT) ? clean([...job.querySelectorAll('p')].map((p) => p.textContent).join(' | ')) || clean(job.textContent) : undefined,
     ageMinutes: ageAt >= 0 ? readAge(under[ageAt]!.text) : undefined,
   };
 }

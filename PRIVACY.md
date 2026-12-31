@@ -24,7 +24,7 @@ It does not read your messages, notifications or other LinkedIn pages. It never 
 
 ## What it saves
 
-- **Your filter settings**, including the words and the role you type, on your device.
+- **Your filter settings**, including the words, role, years of experience, places and skills you type, on your device.
 - **That you agreed**, in the Chrome extension, so it asks only once.
 
 In the Android app, LinkedIn's own site also saves its cookies and site data inside the app, as it would in a browser. This keeps you signed in.

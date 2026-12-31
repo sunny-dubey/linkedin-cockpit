@@ -20,6 +20,7 @@ Paste these into the developer dashboard. Pictures: `npm run store`. Package: `n
 > • Find the newest hiring posts for a role with one button
 > • Hide ads and "Recommended for you" boxes
 > • Show only posts that offer a job, whoever wrote them
+> • Show only jobs that fit your years of experience, places and skills
 > • Hide posts by recruiters, or show only those
 > • Hide posts you see only because someone liked or commented on them
 > • Keep only fresh posts, from the past 30 minutes to the past week, or any time you type

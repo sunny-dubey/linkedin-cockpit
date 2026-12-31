@@ -4,11 +4,12 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { cardId, countParts, findCards, findFeed, findMore, findScroller, isFilteredPath, isNewestFirst, isSearchPath, readCard, readMe, type ReadPost } from '../../lib/linkedin-adapter';
 import { createPacer, roomFor } from '../../lib/pacer';
 import {
-  COUNT_REQUEST, DEFAULTS, hasAgreed, isTooOld, loadSettings, onAgreed, onSettings, OPEN_REQUEST, sameSettings, shouldShow, suggestChange, type LiveCount,
+  COUNT_REQUEST, DEFAULTS, hasAgreed, isTooOld, loadSettings, notStated, onAgreed, onSettings, OPEN_REQUEST, sameSettings, shouldShow, suggestChange, type LiveCount,
 } from '../../lib/settings';
 import { createNotice, type Notice } from './notice';
 
 const HIDDEN = 'data-linkedin-cockpit-hidden';
+const NOTE = 'data-linkedin-cockpit-note';
 const WAIT = 'data-linkedin-cockpit-wait';
 const PAUSED = 'data-linkedin-cockpit-paused';
 const PHONE = 'data-linkedin-cockpit-phone';
@@ -142,6 +143,13 @@ export default defineContentScript({
           if (how) card.setAttribute(HIDDEN, how);
           else card.removeAttribute(HIDDEN);
         }
+        // Drawn by style.css, as anything added inside LinkedIn's own posts could break them.
+        const unsaid = fits ? notStated(post, settings) : [];
+        const note = unsaid.length ? `Not stated: ${unsaid.join(', ')}` : null;
+        if (card.getAttribute(NOTE) !== note) {
+          if (note) card.setAttribute(NOTE, note);
+          else card.removeAttribute(NOTE);
+        }
         const before = met.get(id);
         if (before === undefined) {
           missed = fits ? 0 : missed + 1;
@@ -254,7 +262,7 @@ export default defineContentScript({
       observer.disconnect();
       notice.remove();
       for (const name of [WAIT, PAUSED]) document.documentElement.removeAttribute(name);
-      for (const el of document.querySelectorAll(`[${HIDDEN}]`)) el.removeAttribute(HIDDEN);
+      for (const name of [HIDDEN, NOTE]) for (const el of document.querySelectorAll(`[${name}]`)) el.removeAttribute(name);
       try { stop(); } catch { /* the extension is already gone */ }
     });
 

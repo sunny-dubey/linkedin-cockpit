@@ -16,15 +16,16 @@ const { output } = (await build({ configFile: false, logLevel: 'silent', build: 
 const f = await import(`data:text/javascript,${encodeURIComponent(output[0].code)}`);
 const posts = [
   { id: 'eng', name: 'Mira Kos', headline: 'Backend Engineer', text: 'Queues explained', reactions: '1,247', comments: '13' },
-  { id: 'rec', name: 'Tom Hale', headline: 'Technical Recruiter @ Acme', text: 'Roles open', reactions: '4' },
+  { id: 'rec', name: 'Tom Hale', headline: 'Technical Recruiter @ Acme', text: 'We are hiring!', reactions: '4' },
   { id: 'ad', name: 'Brand', text: 'Buy now', page: true, promoted: 'Promoted' },
+  { id: 'job', name: 'Ada Lin', headline: 'Engineer', text: 'We are hiring! Experience: 8+ years' },
   { id: 'vid', name: 'Vik Rao', headline: 'SRE', text: 'Watch', body: f.VIDEO },
   ...Array.from({ length: 6 }, (_, i) => ({ id: `n${i}`, name: `Person ${i}`, headline: 'Engineer', text: 'Hello' })),
 ];
 
 adb('shell', 'am', 'force-stop', APP);
 adb('shell', 'am', 'start', '-n', `${APP}/.MainActivity`);
-await wait(9000); // the panel loads after the first page shows, and pages opened later are not seen
+await wait(13_000); // the panel loads after the first page shows, and pages opened later are not seen
 const [device] = await android.devices();
 const pageOf = async (part) => {
   for (let i = 0; i < 40; i++) {
@@ -65,7 +66,7 @@ try {
   adb('shell', 'input', 'tap', String(Math.round(40 * dp)), String(Math.round(h - (24 + 44) * dp)));
   await wait(1200);
   await until(() => panel.evaluate(() => document.querySelector('.live')?.textContent), (t) => /shown/.test(t));
-  check('the panel counts posts', /9 of 10 posts shown/.test(await panel.evaluate(() => document.querySelector('.live').textContent)), await panel.evaluate(() => document.querySelector('.live').textContent));
+  check('the panel counts posts', /10 of 11 posts shown/.test(await panel.evaluate(() => document.querySelector('.live').textContent)), await panel.evaluate(() => document.querySelector('.live').textContent));
   await panel.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Hide recruiters').click());
   now = await until(visible, (v) => !v.includes('rec'));
   check('hides recruiters from the panel', !now.includes('rec') && now.includes('eng'), now);
@@ -74,6 +75,11 @@ try {
   await feed.reload();
   now = await until(visible, (v) => v.length === posts.length - 2);
   check('remembers it after a reload', now.length === posts.length - 2 && !now.includes('rec'), now);
+  await panel.evaluate(() => Cockpit.save(JSON.stringify({ hideAds: false, useFit: true, myYears: 2, myPlaces: 'Pune' })));
+  now = await until(visible, (v) => v.length === posts.length - 1 && !v.includes('job'));
+  check('hides a job that asks for more years', now.length === posts.length - 1 && !now.includes('job'), now);
+  const mark = await until(() => feed.evaluate(() => getComputedStyle(document.querySelector('#prec'), '::after').content), (v) => v.includes('Not'));
+  check('marks what a job post leaves out', mark === '"Not stated: years, place"', mark);
   adb('shell', 'input', 'keyevent', 'BACK');
 } finally {
   if (before) await panel.evaluate((json) => Cockpit.save(json === 'null' ? '{}' : json), before).catch(() => console.log('Could not put your settings back.'));

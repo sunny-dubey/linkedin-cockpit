@@ -103,6 +103,7 @@ const ICONS = {
   Hiring: 'M3.500 8h17v11.500h-17zM9 8V5h6v3M3.500 13h17M12 11.800v2.400',
   Activity: 'M7 11v9H3.500v-9zM7 11l4-7.500c1.700 0 2.600 1.200 2.300 2.800L12.800 9.500h5.700c1.300 0 2.200 1.200 1.900 2.400l-1.500 6.400A2.200 2.200 0 0 1 16.800 20H7',
   Headline: 'M3.500 5h17v14h-17zM9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5.800 16c.3-1.700 1.500-2.500 3.200-2.500s2.900.800 3.200 2.500M15 9.500h3M15 13h3',
+  Fit: 'M12 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM4.500 20c.6-3.800 3.300-5.500 7.500-5.500M14.500 18l2 2 4-4.500',
   Words: 'M4 6h16M4 11h16M4 16h10',
 };
 
@@ -245,6 +246,29 @@ function FindJobs({ settings, onRole }: { settings: Settings; onRole: (role: str
   );
 }
 
+function FitFields({ s, update }: { s: Settings; update: (patch: Partial<Settings>) => void }) {
+  const years = useDraft(s.myYears === null ? '' : String(s.myYears), (text) => {
+    const n = Number(text.trim().replace(',', '.'));
+    if (!text.trim()) update({ myYears: null });
+    else if (n >= 0 && n <= 60) update({ myYears: n });
+  });
+  return (
+    <>
+      <label class="words years">
+        <span>Your years of experience</span>
+        <input type="text" inputMode="decimal" maxLength={4} placeholder="2" {...years} />
+      </label>
+      <WordsField label="Places you want" example="Bengaluru, Pune" value={s.myPlaces} onSave={(myPlaces) => update({ myPlaces })} />
+      <label class="check">
+        <input type="checkbox" checked={s.myRemote} onChange={(e) => update({ myRemote: e.currentTarget.checked })} />
+        <span>{s.myPlaces.trim() ? 'Remote is fine too' : 'Remote'}</span>
+      </label>
+      <WordsField label="Your skills" example="java, python" value={s.mySkills} onSave={(mySkills) => update({ mySkills })} />
+      <p>One skill in common is enough. A post that leaves something out stays, marked <b>Not stated</b>. Details inside a picture can't be read. Works for English.{!s.onlyHiring && <> Only posts that offer a job are checked. To hide the others, turn on <b>Show only hiring posts</b>.</>}</p>
+    </>
+  );
+}
+
 /** Shown before anything is read. */
 function Welcome() {
   return (
@@ -302,6 +326,11 @@ function App() {
           <Switch icon="Ads" label="Hide ads and suggestions" checked={s.hideAds} onChange={(hideAds) => update({ hideAds })} />
           <Switch icon="Activity" label="Hide network activity" note="Posts you see only because someone liked, commented or follows the author" checked={s.hideActivity} onChange={(hideActivity) => update({ hideActivity })} />
           <Switch icon="Hiring" label="Show only hiring posts" note="Posts that offer a job, from anyone" checked={s.onlyHiring} onChange={(onlyHiring) => update({ onlyHiring })} />
+        </div>
+        <div class="card">
+          <Switch icon="Fit" label="Show only jobs that fit me" note="By the years, place and skills a post asks for" checked={s.useFit} onChange={(useFit) => update({ useFit })}>
+            {s.useFit && <FitFields s={s} update={update} />}
+          </Switch>
         </div>
         <Choice title="Recruiters" options={RECRUITERS} value={s.recruiters} onChange={(recruiters) => update({ recruiters })}
           note={s.recruiters === 'only' ? 'Many job posts are by other people. To see those too, use Show only hiring posts instead.' : undefined} />

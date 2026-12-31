@@ -15,6 +15,7 @@ They work on your home feed and in searches for posts.
 | Hide ads and suggestions | Promoted posts and "Recommended for you" boxes. On from the start |
 | Hide network activity | Posts you only see because someone liked, commented on or follows something |
 | Show only hiring posts | Posts that offer a job, whoever wrote them: "we're hiring", "send your resume", the lines of a job ad, or an attached job. English only |
+| Show only jobs that fit me | Compares your years of experience, places and skills with what a job post asks for. One job in the post that fits is enough. A post that leaves something out stays, marked "Not stated". English only, and not the words inside a picture |
 | Recruiters | Everyone, hide or only: people whose headline says recruiter, talent acquisition, staffing, HR and similar |
 | Date posted | From the past 30 minutes to the past week, or any number of minutes, hours or days. For the newest posts, use **Find hiring posts**, or set **Sort by** on your feed to **Recent** |
 | Words in the post | Words to hide, or words that must be there |
